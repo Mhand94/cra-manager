@@ -1,7 +1,7 @@
 import { cn } from "cn";
 import { addDays, dayOfMonth, diffDays, formatDateLong, formatRange, isWeekend, weekday, WEEKDAYS_LETTER, WEEKDAYS_SHORT, type ISODate } from "@/domain/dates";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { Initials } from "./kit/core";
+import { Face } from "./kit/core";
 import { describeHalves } from "@/domain/leave";
 import type { CalendarBar, CalendarRow } from "@/server/services/calendar";
 
@@ -16,13 +16,13 @@ function place(bar: CalendarBar, days: ISODate[]) {
 
 const barStyle = (b: CalendarBar) =>
   b.status === "pending"
-    ? "bg-cream outline-[1.5px] outline-dashed -outline-offset-[1.5px] outline-orange"
-    : b.isAbsence ? "bg-sky" : "bg-mint";
+    ? "bg-cream outline-[1.5px] outline-dashed -outline-offset-[1.5px] outline-coal"
+    : b.isAbsence ? "bg-salmon" : "bg-mint";
 
 export function Legend() {
   const items = [
-    ["bg-sky", "Absence validée"],
-    ["bg-cream outline-[1.5px] outline-dashed -outline-offset-[1.5px] outline-orange", "En attente"],
+    ["bg-salmon", "Absence validée"],
+    ["bg-cream outline-[1.5px] outline-dashed -outline-offset-[1.5px] outline-coal", "En attente"],
     ["hatch bg-hairline", "Week-end ou férié"],
   ] as const;
   return (
@@ -55,7 +55,7 @@ export function TeamCalendar({ rows, days, holidays, today, selfId }: {
           {days.map((d, i) => (
             <div key={d} style={{ gridColumn: "span 2" }} className={cn("text-center leading-4", off(d) && "text-muted-foreground", !week && i % 2 === 1 && "max-sm:opacity-0")} title={holidays[d]}>
               <span className="block text-xs">{week ? WEEKDAYS_SHORT[weekday(d)] : WEEKDAYS_LETTER[weekday(d)]}</span>
-              <span className={cn("mx-auto block text-xs font-semibold sm:text-sm", d === today && "w-6 max-w-none -translate-x-1/2 relative left-1/2 rounded-full bg-brand text-surface")}>{dayOfMonth(d)}</span>
+              <span className={cn("mx-auto block text-xs font-semibold sm:text-sm", d === today && "w-6 max-w-none -translate-x-1/2 relative left-1/2 rounded-full bg-brand text-ink")}>{dayOfMonth(d)}</span>
             </div>
           ))}
         </div>
@@ -65,7 +65,7 @@ export function TeamCalendar({ rows, days, holidays, today, selfId }: {
           <li key={r.userId} className={cn(row, "items-center border-b border-border py-2 last:border-0")}>
             <div className="min-w-0 max-md:mb-1">
               <span className="flex items-center gap-2.5 text-sm">
-                <Initials name={r.name} className="max-md:hidden" />
+                <Face name={r.name} className="max-md:hidden" />
                 <span className="min-w-0">
                   <span className="block truncate font-semibold">{r.name}{r.userId === selfId ? " (vous)" : ""}</span>
                   {r.jobTitle ? <span className="block truncate text-xs text-muted-foreground max-md:hidden">{r.jobTitle}</span> : null}

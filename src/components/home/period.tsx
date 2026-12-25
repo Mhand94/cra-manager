@@ -94,7 +94,7 @@ export function PeriodPicker({ from, to, today, custom, onApply }: {
               <li key={s.label} className="shrink-0">
                 <button
                   type="button" onClick={() => apply(s.range)} aria-pressed={s.label === current}
-                  className={cn("h-9 w-full rounded-md px-3 text-left text-sm whitespace-nowrap pointer-coarse:h-10", s.label === current ? "bg-wash font-semibold text-brand-deep" : "hover:bg-canvas active:bg-hairline")}
+                  className={cn("h-9 w-full rounded-md px-3 text-left text-sm whitespace-nowrap pointer-coarse:h-10", s.label === current ? "bg-wash font-semibold text-link" : "hover:bg-canvas active:bg-hairline")}
                 >
                   {s.label}
                 </button>
@@ -131,7 +131,7 @@ export function PeriodPicker({ from, to, today, custom, onApply }: {
                       <li key={m} className={cn((inside || (edge && start !== end)) && "bg-wash", m === start && "rounded-l-full", m === end && "rounded-r-full")}>
                         <button
                           type="button" onClick={() => pick(firstDay(m), lastDay(m))} aria-pressed={edge || inside} aria-label={formatMonthTitle(m)}
-                          className={cn("flex h-10 w-full items-center justify-center rounded-full text-sm font-medium first-letter:uppercase pointer-coarse:h-11", edge ? "bg-brand text-surface" : !inside && "hover:bg-canvas", m === now && !edge && "text-brand-deep")}
+                          className={cn("flex h-10 w-full items-center justify-center rounded-full text-sm font-medium first-letter:uppercase pointer-coarse:h-11", edge ? "bg-brand text-ink" : !inside && "hover:bg-canvas", m === now && !edge && "text-link")}
                         >
                           {MONTHS_SHORT[Number(m.slice(5, 7)) - 1]}
                         </button>

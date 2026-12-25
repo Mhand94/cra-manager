@@ -1,28 +1,45 @@
 import { cn } from "cn";
-import { APP_NAME, LOGO } from "@/assets/logo";
+import { useId } from "react";
+import { APP_NAME, LOGO, type LogoTone } from "@/assets/logo";
 
-/** `color` : pictogramme indigo et nom à l'encre, sur fond clair. `white` : tout en blanc, sur la bande de nuit. */
-type Tone = "color" | "white";
-
-/** Logo par défaut : le pictogramme et le nom de l'application. Sa taille suit celle du texte (`text-…`). */
-export function Logo({ tone = "color", className }: { tone?: Tone; className?: string }) {
+/** Logo par défaut : le symbole et le nom de l'application. Sa taille suit celle du texte (`text-…`). `white` : sur un fond sombre. */
+export function Logo({ tone = "color", className }: { tone?: LogoTone; className?: string }) {
   return (
     <span
       role="img"
       aria-label={APP_NAME}
-      className={cn("inline-flex shrink-0 items-center gap-[0.4em] font-display leading-none font-semibold tracking-[-0.02em] whitespace-nowrap", tone === "white" ? "text-surface" : "text-ink", className)}
+      className={cn("inline-flex shrink-0 items-center gap-[0.45em] font-display leading-none font-semibold tracking-[-0.02em] whitespace-nowrap", tone === "white" ? "text-surface" : "text-ink", className)}
     >
-      <LogoMark tone={tone} className="size-[1.5em]" />
+      <LogoMark tone={tone} className="h-[1.3em]" />
       <span aria-hidden>{APP_NAME}</span>
     </span>
   );
 }
 
-/** Pictogramme seul, pour les petits espaces. */
-export function LogoMark({ tone = "color", className }: { tone?: Tone; className?: string }) {
+/** Symbole seul. Plus large que haut : on règle sa hauteur (`h-…`), la largeur suit. */
+export function LogoMark({ tone = "color", className }: { tone?: LogoTone; className?: string }) {
+  // Un identifiant par exemplaire : deux logos sur la même page ne se partagent pas leurs dégradés.
+  const id = useId();
+  const colors = LOGO.tones[tone];
+  const parts = [
+    { key: "a", shape: LOGO.first, stops: colors.first },
+    { key: "b", shape: LOGO.second, stops: colors.second },
+    { key: "c", shape: LOGO.shared, stops: colors.shared },
+  ];
   return (
-    <svg viewBox={LOGO.mark.viewBox} aria-hidden className={cn("shrink-0", className)}>
-      <path d={LOGO.mark.path} fill={tone === "white" ? "#ffffff" : LOGO.color} fillRule="evenodd" />
+    <svg viewBox={LOGO.viewBox} aria-hidden className={cn("aspect-[296/187] w-auto shrink-0", className)}>
+      <defs>
+        {parts.map(({ key, shape, stops }) => (
+          <linearGradient key={key} id={id + key} gradientUnits="userSpaceOnUse" x1={shape.from} y1="0" x2={shape.to} y2="0">
+            <stop stopColor={stops[0]} />
+            <stop offset="1" stopColor={stops[1]} />
+          </linearGradient>
+        ))}
+      </defs>
+      {parts.map(({ key, shape }) => <path key={key} d={shape.body} fill={`url(#${id + key})`} />)}
+      <path d={LOGO.ring} fill={colors.ring} />
+      <circle {...LOGO.first.head} fill={colors.firstHead} />
+      <circle {...LOGO.second.head} fill={colors.secondHead} />
     </svg>
   );
 }

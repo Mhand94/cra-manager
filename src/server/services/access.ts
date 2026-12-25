@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { and, eq, gt, isNull, lte, or, sql } from "drizzle-orm";
+import { and, eq, exists, gt, isNull, lte, ne, notExists, or, sql } from "drizzle-orm";
 import { APP_NAME } from "@/assets/logo";
 import { PASSWORD_MIN } from "@/domain/password";
 import { auth } from "../auth";
@@ -14,11 +14,15 @@ const MAX_FAILURES = 5;
 const LOCK_MINUTES = 15;
 const INVITE_DAYS = 7;
 const RESET_MINUTES = 60;
+const VERIFY_HOURS = 24;
 
 const hash = (token: string) => createHash("sha256").update(token).digest("hex");
 const baseUrl = () => process.env.APP_URL ?? "http://localhost:3000";
 
-async function createToken(database: Db, userId: string, kind: "invite" | "reset") {
+type TokenKind = "invite" | "reset" | "verify";
+const LIFETIME: Record<TokenKind, number> = { invite: INVITE_DAYS * 86_400_000, reset: RESET_MINUTES * 60_000, verify: VERIFY_HOURS * 3_600_000 };
+
+async function createToken(database: Db, userId: string, kind: TokenKind) {
   const token = randomBytes(32).toString("base64url");
   // Un seul lien valable à la fois.
   await database.delete(accessToken).where(and(eq(accessToken.userId, userId), isNull(accessToken.usedAt)));
@@ -26,9 +30,9 @@ async function createToken(database: Db, userId: string, kind: "invite" | "reset
     tokenHash: hash(token),
     userId,
     kind,
-    expiresAt: new Date(Date.now() + (kind === "invite" ? INVITE_DAYS * 86_400_000 : RESET_MINUTES * 60_000)),
+    expiresAt: new Date(Date.now() + LIFETIME[kind]),
   });
-  return `${baseUrl()}/mot-de-passe/${token}`;
+  return `${baseUrl()}/${kind === "verify" ? "validation" : "mot-de-passe"}/${token}`;
 }
 
 export async function sendInvitation(userId: string): Promise<void> {
@@ -65,12 +69,16 @@ export async function requestReset(email: string): Promise<void> {
   });
 }
 
-export async function readToken(token: string) {
+/** Un lien encore valable. Sans `verify` : ceux qui servent à choisir un mot de passe ; avec : celui qui valide un compte. */
+export async function readToken(token: string, verify = false) {
   const [row] = await db
     .select({ kind: accessToken.kind, userId: user.id, firstName: user.firstName, email: user.email })
     .from(accessToken)
     .innerJoin(user, eq(user.id, accessToken.userId))
-    .where(and(eq(accessToken.tokenHash, hash(token)), isNull(accessToken.usedAt), gt(accessToken.expiresAt, new Date())));
+    .where(and(
+      eq(accessToken.tokenHash, hash(token)), isNull(accessToken.usedAt), gt(accessToken.expiresAt, new Date()),
+      verify ? eq(accessToken.kind, "verify") : ne(accessToken.kind, "verify"),
+    ));
   return row ?? null;
 }
 
@@ -105,7 +113,7 @@ export async function setPasswordWithToken(token: string, password: string, ip: 
     const [row] = await tx
       .update(accessToken)
       .set({ usedAt: new Date() })
-      .where(and(eq(accessToken.tokenHash, hash(token)), isNull(accessToken.usedAt), gt(accessToken.expiresAt, new Date())))
+      .where(and(eq(accessToken.tokenHash, hash(token)), isNull(accessToken.usedAt), gt(accessToken.expiresAt, new Date()), ne(accessToken.kind, "verify")))
       .returning();
     if (!row) throw new UserError("Ce lien a expiré ou a déjà servi. Demandez-en un nouveau.");
     const [u] = await tx.select().from(user).where(eq(user.id, row.userId));
@@ -125,24 +133,73 @@ export async function setPasswordWithToken(token: string, password: string, ip: 
 
 /* ---------- Première utilisation ---------- */
 
-/** Vrai tant qu'aucun compte n'existe, même invité ou parti. */
+/** Le lien `verify` d'un compte : seul un premier compte créé à l'écran en porte un. */
+const verifyLink = (d: Db) => d.select({ one: sql`1` }).from(accessToken).where(and(eq(accessToken.userId, user.id), eq(accessToken.kind, "verify")));
+
+/**
+ * Vrai tant que l'application n'a aucun compte établi : aucun compte du tout, ou seulement un premier compte
+ * jamais validé (adresse mal saisie, e-mail perdu), que l'on peut alors recommencer.
+ * Un compte invité par un administrateur, actif ou parti ferme l'inscription.
+ */
 export async function isFirstRun(d: Db = db): Promise<boolean> {
-  return (await d.select({ id: user.id }).from(user).limit(1)).length === 0;
+  const [settled] = await d.select({ id: user.id }).from(user).where(or(ne(user.status, "invited"), notExists(verifyLink(d)))).limit(1);
+  return !settled;
 }
 
-/** Inscription du premier administrateur. Se ferme d'elle-même dès qu'un compte existe. */
+/** Vrai si un premier compte attend sa validation par e-mail. */
+export async function hasPendingFirstAccount(): Promise<boolean> {
+  return (await db.select({ id: user.id }).from(user).where(and(eq(user.status, "invited"), exists(verifyLink(db)))).limit(1)).length > 0;
+}
+
+/**
+ * Inscription du premier administrateur : le compte reste en attente jusqu'à la validation du lien reçu par e-mail.
+ * Recommencer remplace un premier compte jamais validé. Se ferme d'elle-même dès qu'un compte est établi.
+ */
 export async function createFirstAdmin(input: { firstName: string; lastName: string; email: string; password: string }, ip: string | null) {
   const { password, ...fields } = input;
   checkPassword(password, fields.email);
-  await db.transaction(async (tx) => {
+  const url = await db.transaction(async (tx) => {
     // Deux inscriptions simultanées passent l'une après l'autre : la seconde est refusée.
     await lockUser(tx, "premier-compte");
     if (!(await isFirstRun(tx))) throw new UserError("Un compte existe déjà. Demandez une invitation à votre administrateur.");
+    // Ne restent ici que des premiers comptes jamais validés : le nouveau les remplace.
+    await tx.delete(user).where(eq(user.status, "invited"));
     const id = randomUUID();
     const name = `${fields.firstName} ${fields.lastName}`;
-    await tx.insert(user).values({ ...fields, id, name, role: "admin", status: "active", isStaff: false, tracksCra: false });
+    await tx.insert(user).values({ ...fields, id, name, role: "admin", status: "invited", isStaff: false, tracksCra: false });
     await writePassword(tx, id, password);
     await audit(tx, { id, name, role: "admin", ip }, "compte.premier", "user", id, { after: fields });
+    return createToken(tx, id, "verify");
+  });
+  try {
+    await sendMail({
+      to: fields.email,
+      subject: `Validez votre compte ${APP_NAME}`,
+      title: `Bienvenue ${fields.firstName}`,
+      paragraphs: [`Votre compte administrateur ${APP_NAME} est créé. Validez-le pour entrer dans l’application et ajouter vos salariés.`],
+      action: { label: "Valider mon compte", url },
+      footnote: `Lien valable ${VERIFY_HOURS} heures. Si vous n’êtes pas à l’origine de cette inscription, ignorez ce message.`,
+    });
+  } catch (error) {
+    console.error("Validation non envoyée", error);
+    throw new UserError("L’e-mail de validation n’a pas pu partir. Vérifiez l’adresse, puis recommencez. Si le problème continue, l’envoi des e-mails est mal réglé sur le serveur.");
+  }
+}
+
+/** Valide le compte à partir du lien reçu par e-mail. Rend l'adresse, pour la connexion qui suit. */
+export async function verifyAccount(token: string, ip: string | null): Promise<{ email: string }> {
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(accessToken)
+      .set({ usedAt: new Date() })
+      .where(and(eq(accessToken.tokenHash, hash(token)), isNull(accessToken.usedAt), gt(accessToken.expiresAt, new Date()), eq(accessToken.kind, "verify")))
+      .returning();
+    if (!row) throw new UserError("Ce lien a expiré ou a déjà servi.");
+    const [u] = await tx.select().from(user).where(eq(user.id, row.userId));
+    if (!u || u.status !== "invited") throw new UserError("Ce compte est déjà validé. Connectez-vous.");
+    await tx.update(user).set({ status: "active", emailVerified: true, updatedAt: new Date() }).where(eq(user.id, u.id));
+    await audit(tx, { id: u.id, name: u.name, role: u.role, ip }, "compte.valide", "user", u.id);
+    return { email: u.email };
   });
 }
 

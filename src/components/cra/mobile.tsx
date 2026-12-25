@@ -35,12 +35,12 @@ export function MobileMonth(p: GridProps) {
                 <label
                   key={l.key}
                   className={cn(
-                    "relative flex min-h-12 items-center gap-3 rounded-lg px-3 py-1.5 has-focus-visible:outline-2 has-focus-visible:outline-brand",
+                    "relative flex min-h-12 items-center gap-3 rounded-lg px-3 py-1.5 has-focus-visible:outline-2 has-focus-visible:outline-ink",
                     on ? "bg-canvas shadow-[inset_0_0_0_2px_var(--color-coal)]" : "shadow-ring",
                   )}
                 >
                   {readOnly ? null : (
-                    <input type="radio" name="ligne" className="size-5 shrink-0 accent-brand" checked={on} disabled={!l.editable} onChange={() => onActivate(l.key)} />
+                    <input type="radio" name="ligne" className="size-5 shrink-0 accent-ink" checked={on} disabled={!l.editable} onChange={() => onActivate(l.key)} />
                   )}
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-semibold">{l.label}</span>
@@ -72,7 +72,7 @@ export function MobileMonth(p: GridProps) {
                 type="button"
                 disabled={!usable}
                 onClick={() => active && onFill(active, week)}
-                className={cn("col-start-1 rounded-md text-xs font-semibold", usable ? "bg-canvas text-coal active:bg-brand active:text-surface" : "text-muted-foreground")}
+                className={cn("col-start-1 rounded-md text-xs font-semibold", usable ? "bg-canvas text-coal active:bg-brand active:text-ink" : "text-muted-foreground")}
               >
                 <span className="sr-only">Semaine </span>{n}{usable ? <span className="sr-only">, remplir avec {active?.label}</span> : null}
               </button>
@@ -110,9 +110,9 @@ export function MobileMonth(p: GridProps) {
                     )}
                   >
                     <span className="absolute inset-x-0 bottom-0 flex flex-col-reverse" style={{ height: "100%" }} aria-hidden>
-                      <span className="bg-coal transition-[height] duration-100" style={{ height: pct(shown) }} />
+                      <span className="bg-plot-work transition-[height] duration-100" style={{ height: pct(shown) }} />
                       <span className="bg-hairline" style={{ height: pct(others) }} />
-                      <span className="bg-sky" style={{ height: pct(day.leaveMinutes) }} />
+                      <span className="bg-salmon" style={{ height: pct(day.leaveMinutes) }} />
                     </span>
                     <span className={cn("absolute top-1 left-0 w-full text-sm font-semibold", covered >= 1 && shown >= dayMinutes ? "text-surface" : offDay ? "text-muted-foreground" : "text-ink")} aria-hidden>
                       {dayOfMonth(day.date)}
@@ -122,7 +122,7 @@ export function MobileMonth(p: GridProps) {
                         {unit === "hour" ? formatNumber(shown / 60) : shown === dayMinutes / 2 ? "½" : formatNumber(shown / dayMinutes)}
                       </span>
                     ) : null}
-                    {notes[day.date] ? <span className="absolute top-1 right-1 size-1.5 rounded-full bg-brand" aria-hidden /> : null}
+                    {notes[day.date] ? <span className="absolute top-1 right-1 size-1.5 rounded-full bg-brand-deep" aria-hidden /> : null}
                   </button>
                 );
               })}
@@ -132,7 +132,7 @@ export function MobileMonth(p: GridProps) {
       </div>
       {totals.absent > 0 ? (
         <p className="mt-3 flex items-center gap-2 text-sm">
-          <span className="size-4 rounded-sm bg-sky" aria-hidden /> Absence validée, verrouillée : {formatDays(totals.absent)}
+          <span className="size-4 rounded-sm bg-salmon" aria-hidden /> Absence validée, verrouillée : {formatDays(totals.absent)}
         </p>
       ) : null}
       </div>

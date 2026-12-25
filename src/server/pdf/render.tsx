@@ -1,9 +1,10 @@
 import path from "node:path";
-import { Document, Font, Image, Page, renderToBuffer, StyleSheet, Text, View, Path, Svg } from "@react-pdf/renderer";
+import { Circle, Defs, Document, Font, Image, LinearGradient, Page, Path, renderToBuffer, Stop, StyleSheet, Svg, Text, View } from "@react-pdf/renderer";
 import { APP_NAME, LOGO } from "@/assets/logo";
 import { eq } from "drizzle-orm";
-import { computeTotals, getMinutes, type CraLine } from "@/domain/cra";
-import { capitalize, dayOfMonth, formatDate, formatDateTime, formatMonth, formatNumber, weekday, WEEKDAYS_LETTER } from "@/domain/dates";
+import { computeTotals, getMinutes, type CraDay, type CraLine } from "@/domain/cra";
+import { capitalize, dayOfMonth, formatDate, formatDateTime, formatMonth, formatNumber, isoWeek, startOfWeek, weekday, WEEKDAYS_LETTER } from "@/domain/dates";
+import type { ReactNode } from "react";
 import { db, type Db } from "../db";
 import { client, file, mission } from "../db/schema";
 import type { CraSheet } from "../services/cra";
@@ -11,32 +12,47 @@ import { getCompany } from "../services/settings";
 
 const font = (name: string) => path.join(process.cwd(), "src", "assets", "fonts", name);
 Font.register({
-  family: "Inter",
+  family: "Manrope",
   fonts: [
-    { src: font("inter-latin-400-normal.woff"), fontWeight: 400 },
-    { src: font("inter-latin-600-normal.woff"), fontWeight: 600 },
+    { src: font("manrope-latin-400-normal.woff"), fontWeight: 400 },
+    { src: font("manrope-latin-600-normal.woff"), fontWeight: 600 },
   ],
 });
-Font.register({ family: "Plus Jakarta Sans", src: font("jakarta-latin-600-normal.woff"), fontWeight: 600 });
 Font.registerHyphenationCallback((word) => [word]);
 
-const INK = "#181818";
-const COAL = "#333330";
-const MUTED = "#4b4b4b";
-const LINE = "#e0ded9";
-const SAND = "#f7f7f5";
-const SKY = "#a8eaf3";
+/** Les trois formes en dégradé du symbole, dans l'ordre où elles se tracent. */
+const MARK = [
+  { key: "logo-a", shape: LOGO.first, stops: LOGO.tones.color.first },
+  { key: "logo-b", shape: LOGO.second, stops: LOGO.tones.color.second },
+  { key: "logo-c", shape: LOGO.shared, stops: LOGO.tones.color.shared },
+];
+
+const INK = "#003d3d";
+const COAL = "#0f5757";
+const MUTED = "#5c5c5c";
+const LINE = "#e5e5e5";
+const SAND = "#f8f4f1";
+const SALMON = "#ffa37b";
+const WORK = "#0a7a5e";
+const ROSE = "#f9e7e7";
+const DANGER = "#c11111";
+const WHITE = "#ffffff";
+/** Largeur d'un jour et espace qui détache deux semaines. */
+const DAY = 17.5;
+const GAP = 5;
 
 const s = StyleSheet.create({
-  page: { padding: 28, paddingBottom: 44, fontFamily: "Inter", fontSize: 8, color: INK },
+  page: { padding: 28, paddingBottom: 44, fontFamily: "Manrope", fontSize: 8, color: INK },
   row: { flexDirection: "row" },
-  title: { fontFamily: "Plus Jakarta Sans", fontWeight: 600 },
+  title: { fontFamily: "Manrope", fontWeight: 600, letterSpacing: -0.3 },
   muted: { color: MUTED },
   bold: { fontWeight: 600 },
-  cell: { width: 17.5, height: 22, borderRightWidth: 0.75, borderColor: LINE, alignItems: "center", justifyContent: "center" },
-  labelCell: { width: 168, paddingHorizontal: 6, justifyContent: "center", borderRightWidth: 0.75, borderColor: LINE },
+  cell: { width: DAY, alignItems: "center", justifyContent: "center" },
+  labelCell: { width: 168, paddingHorizontal: 6, justifyContent: "center" },
   totalCell: { minWidth: 44, flexGrow: 1, alignItems: "flex-end", justifyContent: "center", paddingRight: 6 },
-  gridRow: { flexDirection: "row", borderTopWidth: 0.75, borderColor: LINE, minHeight: 22 },
+  gridRow: { flexDirection: "row", borderBottomWidth: 0.75, borderColor: LINE, minHeight: 24 },
+  dayNumber: { width: 12, height: 12, borderRadius: 6, alignItems: "center", justifyContent: "center" },
+  todo: { width: 14.5, height: 16, borderRadius: 3, borderWidth: 0.75, borderColor: MUTED, borderStyle: "dashed" },
   box: { flex: 1, borderWidth: 0.75, borderColor: LINE, borderRadius: 6, padding: 10, minHeight: 74 },
 });
 
@@ -46,6 +62,41 @@ function Info({ label, children }: { label: string; children: string }) {
     <View style={{ marginRight: 28, maxWidth: 240 }}>
       <Text style={[s.muted, { marginBottom: 2 }]}>{label}</Text>
       <Text style={[s.bold, { fontSize: 9 }]}>{children}</Text>
+    </View>
+  );
+}
+
+/** Entrée de légende. */
+function Key({ color, dashed, children }: { color?: string; dashed?: boolean; children: string }) {
+  return (
+    <View style={[s.row, { alignItems: "center", marginLeft: 14 }]}>
+      <View
+        style={[
+          { width: 8, height: 8, borderRadius: 2, marginRight: 4 },
+          dashed ? { borderWidth: 0.75, borderColor: MUTED, borderStyle: "dashed" } : { backgroundColor: color },
+        ]}
+      />
+      <Text style={[s.muted, { fontSize: 7 }]}>{children}</Text>
+    </View>
+  );
+}
+
+/**
+ * Case d'un jour : un bloc plein pour une journée, rempli à mi-hauteur et marqué « ½ » pour une demie.
+ * En heures, le bloc est plein et porte le nombre d'heures.
+ */
+function Block({ ratio, text, color, on }: { ratio: number; text: string | null; color: string; on: string }) {
+  const solid = ratio >= 1 || ratio > 0.5;
+  return (
+    <View
+      style={{
+        width: 14.5, height: 16, borderRadius: 3, overflow: "hidden", alignItems: "center",
+        justifyContent: solid ? "center" : "flex-start",
+        backgroundColor: solid ? color : WHITE, borderWidth: solid ? 0 : 0.75, borderColor: color,
+      }}
+    >
+      {solid ? null : <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 16 * ratio, backgroundColor: color }} />}
+      {text ? <Text style={{ fontSize: 6.5, fontWeight: 600, color: solid ? on : INK }}>{text}</Text> : null}
     </View>
   );
 }
@@ -61,10 +112,32 @@ interface DocProps {
 function CraDocument({ sheet, lines, company, logo, recipient }: DocProps) {
   const totals = computeTotals(sheet.entries, lines, sheet.days, sheet.notes, sheet.dayMinutes);
   const hours = sheet.unit === "hour";
-  const show = (minutes: number) => formatNumber(hours ? minutes / 60 : minutes / sheet.dayMinutes);
   const notes = recipient ? [] : Object.entries(sheet.notes).sort(([a], [b]) => a.localeCompare(b));
   const approved = sheet.status === "approved";
-  const offDay = (i: number) => Boolean(sheet.days[i]!.weekend || sheet.days[i]!.holiday);
+  const weeks = [...Map.groupBy(sheet.days, (d) => startOfWeek(d.date)).values()];
+  /** Jour où l'on ne travaille pas : week-end, férié, ou jour hors du temps de travail de la personne. */
+  const rest = (d: CraDay) => d.weekend || d.holiday !== null || d.expected === 0;
+  /** Jours ouvrés restés vides : signalés tant que le document est provisoire, jamais sur la version d'un client. */
+  const pending = new Set(recipient || approved ? [] : totals.missing);
+  const workedOn = (d: CraDay) => lines.reduce((n, l) => n + getMinutes(sheet.entries, l.key, d.date), 0);
+  const mark = (minutes: number, color: string, on: string) => {
+    const ratio = minutes / sheet.dayMinutes;
+    return <Block ratio={hours ? 1 : ratio} text={hours ? formatNumber(minutes / 60) : ratio === 1 ? null : ratio === 0.5 ? "½" : formatNumber(ratio)} color={color} on={on} />;
+  };
+  /** Une cellule par jour ; chaque semaine est détachée de la précédente, les jours non travaillés forment une bande. */
+  const perDay = (render: (d: CraDay) => ReactNode, padding = 0) =>
+    weeks.map((week, w) => (
+      <View key={week[0]!.date} style={[s.row, { marginLeft: w ? GAP : 0 }]}>
+        {week.map((d) => (
+          <View key={d.date} style={[s.cell, { paddingVertical: padding }, rest(d) ? { backgroundColor: LINE } : {}]}>{render(d)}</View>
+        ))}
+      </View>
+    ));
+  /** Une cellule par semaine, sur toute sa largeur. */
+  const perWeek = (render: (week: CraDay[]) => ReactNode, style: { borderBottomWidth?: number; borderColor?: string; paddingBottom?: number; marginBottom?: number } = {}) =>
+    weeks.map((week, w) => (
+      <View key={week[0]!.date} style={[{ width: week.length * DAY, marginLeft: w ? GAP : 0, alignItems: "center" }, style]}>{render(week)}</View>
+    ));
 
   return (
     <Document title={`CRA ${formatMonth(sheet.month)} ${sheet.userName}`} author={company.name} language="fr">
@@ -79,8 +152,19 @@ function CraDocument({ sheet, lines, company, logo, recipient }: DocProps) {
             <Image src={logo} style={{ height: 36, maxWidth: 160, objectFit: "contain" }} />
           ) : (
             <View style={{ flexDirection: "row", alignItems: "center" }}>
-              <Svg viewBox={LOGO.mark.viewBox} style={{ height: 24, width: 24, marginRight: 6 }}>
-                <Path d={LOGO.mark.path} fill={LOGO.color} fillRule="evenodd" />
+              <Svg viewBox={LOGO.viewBox} style={{ height: 22, width: (22 * LOGO.width) / LOGO.height, marginRight: 7 }}>
+                <Defs>
+                  {MARK.map(({ key, shape, stops }) => (
+                    <LinearGradient key={key} id={key} gradientUnits="userSpaceOnUse" x1={shape.from} y1={0} x2={shape.to} y2={0}>
+                      <Stop offset={0} stopColor={stops[0]} />
+                      <Stop offset={1} stopColor={stops[1]} />
+                    </LinearGradient>
+                  ))}
+                </Defs>
+                {MARK.map(({ key, shape }) => <Path key={key} d={shape.body} fill={`url(#${key})`} />)}
+                <Path d={LOGO.ring} fill={LOGO.tones.color.ring} />
+                <Circle {...LOGO.first.head} fill={LOGO.tones.color.firstHead} />
+                <Circle {...LOGO.second.head} fill={LOGO.tones.color.secondHead} />
               </Svg>
               <Text style={[s.title, { fontSize: 15 }]}>{APP_NAME}</Text>
             </View>
@@ -97,18 +181,48 @@ function CraDocument({ sheet, lines, company, logo, recipient }: DocProps) {
           </Info>
         </View>
 
-        <View style={{ borderWidth: 0.75, borderColor: LINE, borderRadius: 6 }}>
-          <View style={[s.row, { minHeight: 26, backgroundColor: SAND }]}>
-            <View style={s.labelCell}>
-              <Text style={s.muted}>{hours ? "Temps en heures" : "Temps en jours"}</Text>
+        <View style={[s.row, { justifyContent: "space-between", alignItems: "flex-end", marginBottom: 8 }]}>
+          <View style={[s.row, { alignItems: "flex-end" }]}>
+            <Text style={[s.bold, { fontSize: 10 }]}>Temps du mois</Text>
+            <Text style={[s.muted, { marginLeft: 6, marginBottom: 1 }]}>{hours ? "en heures" : "en jours"}</Text>
+          </View>
+          <View style={s.row}>
+            <Key color={WORK}>Travaillé</Key>
+            {!recipient && totals.absent > 0 ? <Key color={SALMON}>Absence</Key> : null}
+            <Key color={LINE}>Non travaillé</Key>
+            {pending.size ? <Key dashed>À compléter</Key> : null}
+          </View>
+        </View>
+
+        <View>
+          <View style={s.row}>
+            <View style={s.labelCell} />
+            {perWeek(
+              (week) => (
+                <Text style={[s.muted, { fontSize: 6.5, fontWeight: 600 }]}>
+                  {week.length > 2 ? `Sem. ${isoWeek(week[0]!.date)}` : String(isoWeek(week[0]!.date))}
+                </Text>
+              ),
+              { borderBottomWidth: 1.5, borderColor: LINE, paddingBottom: 2, marginBottom: 3 },
+            )}
+          </View>
+
+          <View style={s.gridRow}>
+            <View style={[s.labelCell, { justifyContent: "flex-end", paddingBottom: 4 }]}>
+              <Text style={s.muted}>{hours ? "Heures" : "Missions"}</Text>
             </View>
-            {sheet.days.map((d, i) => (
-              <View key={d.date} style={[s.cell, { height: 26 }, offDay(i) ? { backgroundColor: LINE } : {}]}>
-                <Text style={[s.muted, { fontSize: 6 }]}>{WEEKDAYS_LETTER[weekday(d.date)]}</Text>
-                <Text style={s.bold}>{dayOfMonth(d.date)}</Text>
-              </View>
-            ))}
-            <View style={s.totalCell}>
+            {perDay((d) => {
+              const todo = pending.has(d.date);
+              return (
+                <>
+                  <Text style={[s.muted, { fontSize: 6, marginBottom: 1 }]}>{WEEKDAYS_LETTER[weekday(d.date)]}</Text>
+                  <View style={[s.dayNumber, todo ? { backgroundColor: ROSE } : {}]}>
+                    <Text style={[s.bold, todo ? { color: DANGER } : rest(d) ? s.muted : {}]}>{dayOfMonth(d.date)}</Text>
+                  </View>
+                </>
+              );
+            }, 3)}
+            <View style={[s.totalCell, { justifyContent: "flex-end", paddingBottom: 4 }]}>
               <Text style={s.muted}>Total</Text>
             </View>
           </View>
@@ -119,23 +233,9 @@ function CraDocument({ sheet, lines, company, logo, recipient }: DocProps) {
                 <Text style={s.bold}>{line.label}</Text>
                 {recipient ? null : <Text style={[s.muted, { fontSize: 7 }]}>{line.context}</Text>}
               </View>
-              {sheet.days.map((d, i) => {
+              {perDay((d) => {
                 const m = getMinutes(sheet.entries, line.key, d.date);
-                const full = m >= sheet.dayMinutes;
-                return (
-                  <View key={d.date} style={[s.cell, { height: "100%" }, offDay(i) ? { backgroundColor: LINE } : {}]}>
-                    {m > 0 ? (
-                      <View
-                        style={{
-                          width: 14.5, height: 16, borderRadius: 3, justifyContent: "center", alignItems: "center",
-                          backgroundColor: full ? COAL : SAND, borderWidth: 0.75, borderColor: COAL,
-                        }}
-                      >
-                        <Text style={{ fontSize: 6.5, color: full ? "#ffffff" : COAL, fontWeight: 600 }}>{show(m)}</Text>
-                      </View>
-                    ) : null}
-                  </View>
-                );
+                return m > 0 ? mark(m, WORK, WHITE) : pending.has(d.date) ? <View style={s.todo} /> : null;
               })}
               <View style={s.totalCell}>
                 <Text style={[s.bold, { fontSize: 9 }]}>{formatNumber(totals.byLine[line.key] ?? 0)} j</Text>
@@ -151,23 +251,29 @@ function CraDocument({ sheet, lines, company, logo, recipient }: DocProps) {
                   {[...new Set(sheet.days.flatMap((d) => d.leaves.map((l) => l.label)))].join(", ")}
                 </Text>
               </View>
-              {sheet.days.map((d, i) => (
-                <View key={d.date} style={[s.cell, { height: "100%" }, offDay(i) ? { backgroundColor: LINE } : {}]}>
-                  {d.leaveMinutes > 0 ? (
-                    <View style={{ width: 14.5, height: 16, borderRadius: 3, backgroundColor: SKY, justifyContent: "center", alignItems: "center" }}>
-                      <Text style={{ fontSize: 6.5, fontWeight: 600 }}>{show(d.leaveMinutes)}</Text>
-                    </View>
-                  ) : null}
-                </View>
-              ))}
+              {perDay((d) => (d.leaveMinutes > 0 ? mark(d.leaveMinutes, SALMON, INK) : null))}
               <View style={s.totalCell}>
                 <Text style={[s.bold, { fontSize: 9 }]}>{formatNumber(totals.absent)} j</Text>
               </View>
             </View>
           ) : null}
+
+          <View style={[s.row, { minHeight: 24, alignItems: "center" }]} wrap={false}>
+            <View style={s.labelCell}>
+              <Text style={s.bold}>Total par semaine</Text>
+            </View>
+            {perWeek((week) => {
+              const minutes = week.reduce((n, d) => n + workedOn(d) + (recipient ? 0 : d.leaveMinutes), 0);
+              if (minutes) return <Text style={s.bold}>{hours ? `${formatNumber(minutes / 60)} h` : `${formatNumber(minutes / sheet.dayMinutes)} j`}</Text>;
+              return week.some((d) => d.expected > 0) ? <Text style={s.muted}>–</Text> : null;
+            })}
+            <View style={s.totalCell}>
+              <Text style={[s.bold, { fontSize: 9 }]}>{formatNumber(totals.worked + (recipient ? 0 : totals.absent))} j</Text>
+            </View>
+          </View>
         </View>
 
-        <View style={[s.row, { marginTop: 12, marginBottom: 14, alignItems: "flex-end" }]} wrap={false}>
+        <View style={[s.row, { marginTop: 14, marginBottom: 14, alignItems: "flex-end" }]} wrap={false}>
           <View style={{ marginRight: 28 }}>
             <Text style={s.muted}>{recipient ? "Total des jours réalisés" : "Jours travaillés"}</Text>
             <Text style={[s.title, { fontSize: 20 }]}>{formatNumber(totals.worked)}</Text>

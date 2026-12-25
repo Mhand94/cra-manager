@@ -3,7 +3,7 @@ import { ArrowUpRight, Check, ChevronLeft, CircleDashed, Clock, Info, Inbox, Loa
 import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Face } from "@/components/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button as BaseButton, buttonVariants } from "@/components/ui/button";
 import { Empty as EmptyRoot, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
@@ -30,16 +30,16 @@ export function Button({
 }
 
 export function LinkButton({ variant = "outline", size, className, ...props }: Look & ComponentProps<typeof Link>) {
-  return <Link className={cn(buttonVariants({ variant, size }), className)} {...props} />;
+  return <Link data-slot="button" data-variant={variant} className={cn(buttonVariants({ variant, size }), className)} {...props} />;
 }
 
 /** Téléchargements et routes d'API : pas de navigation côté client. */
 export function AnchorButton({ variant = "outline", size, className, ...props }: Look & ComponentProps<"a">) {
-  return <a className={cn(buttonVariants({ variant, size }), className)} {...props} />;
+  return <a data-slot="button" data-variant={variant} className={cn(buttonVariants({ variant, size }), className)} {...props} />;
 }
 
 export const TextLink = ({ className, ...props }: ComponentProps<typeof Link>) => (
-  <Link className={cn("inline-flex min-h-6 items-center gap-1 rounded-sm text-sm font-medium text-brand-deep underline-offset-4 hover:underline", className)} {...props} />
+  <Link className={cn("inline-flex min-h-6 items-center gap-1 rounded-sm text-sm font-medium text-link underline-offset-4 hover:underline", className)} {...props} />
 );
 
 export const BackLink = ({ href, children }: { href: string; children: ReactNode }) => (
@@ -48,20 +48,13 @@ export const BackLink = ({ href, children }: { href: string; children: ReactNode
 
 /* ---------- Personnes ---------- */
 
-const initials = (name: string) => {
-  const parts = name.trim().split(/\s+/);
-  return ((parts[0]?.[0] ?? "") + (parts.length > 1 ? (parts[1]?.[0] ?? "") : "")).toUpperCase();
-};
-
-export const Initials = ({ name, size, className }: { name: string; size?: "sm" | "default" | "lg"; className?: string }) => (
-  <Avatar size={size} className={className} aria-hidden><AvatarFallback>{initials(name)}</AvatarFallback></Avatar>
-);
+export { Face };
 
 /** Pastille, nom, et une précision facultative dessous. */
 export function Person({ name, detail, size }: { name: string; detail?: ReactNode; size?: "sm" | "default" | "lg" }) {
   return (
     <span className="flex min-w-0 items-center gap-3">
-      <Initials name={name} size={size} />
+      <Face name={name} size={size} />
       <span className="min-w-0">
         <span className="block truncate font-medium text-ink">{name}</span>
         {detail ? <span className="block truncate text-sm text-muted-foreground">{detail}</span> : null}
@@ -123,8 +116,8 @@ export function PageHeader({ title, description, children, back }: {
 
 /** Pastille d'icône d'une tuile : un fond très pâle dans la couleur de ce dont parle le chiffre. Elle repère la tuile, elle ne la peint pas. */
 const STAT_TONES = {
-  orange: "bg-cream text-orange-deep", green: "bg-mint text-coal", red: "bg-rose text-danger", sky: "bg-wash text-brand-deep",
-  gray: "bg-canvas text-stone", purple: "bg-purple/35 text-coal",
+  orange: "bg-cream text-ink", green: "bg-mint text-coal", red: "bg-rose text-danger", sky: "bg-wash text-link",
+  gray: "bg-canvas text-stone", purple: "bg-blue/15 text-coal",
 };
 
 /**
@@ -171,7 +164,7 @@ export function Faces({ names, empty, max = 4 }: { names: string[]; empty: strin
   return (
     <span className="flex min-w-0 items-center gap-2">
       <span className="flex shrink-0 -space-x-1">
-        {shown.map((n) => <Initials key={n} name={n} size="sm" className="size-7 ring-2 ring-surface" />)}
+        {shown.map((n) => <Face key={n} name={n} size="sm" className="size-7 ring-2 ring-surface" />)}
         {names.length > shown.length ? <span className="tabular z-10 grid h-7 min-w-7 place-items-center rounded-full bg-canvas px-1 text-xs font-semibold text-coal ring-2 ring-surface" aria-hidden>+{names.length - shown.length}</span> : null}
       </span>
       <span className="truncate text-sm text-muted-foreground @max-[11rem]:sr-only">{names.length > 3 ? `${first(names[0]!)}, ${first(names[1]!)} et ${names.length - 2} autres` : new Intl.ListFormat("fr", { type: "conjunction" }).format(names.map(first))}</span>

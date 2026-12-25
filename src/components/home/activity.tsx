@@ -17,7 +17,7 @@ function Tip({ active, payload }: { active?: boolean; payload?: readonly { paylo
     <div className="rounded-md bg-surface px-3 py-2 shadow-md">
       <p className="text-xs text-muted-foreground">{formatMonthTitle(m.month)}</p>
       <p className="tabular flex items-center gap-2 text-sm"><span className="h-0.5 w-3 bg-coal" /><span className="font-semibold">{formatNumber(m.worked)}</span> travaillés</p>
-      <p className="tabular flex items-center gap-2 text-sm"><span className="h-0.5 w-3 bg-sky" /><span className="font-semibold">{formatNumber(m.absent)}</span> d’absence</p>
+      <p className="tabular flex items-center gap-2 text-sm"><span className="h-0.5 w-3 bg-salmon" /><span className="font-semibold">{formatNumber(m.absent)}</span> d’absence</p>
     </div>
   );
 }
@@ -44,7 +44,7 @@ export function Activity({ title, months, current, links }: { title: string; mon
   const column = (p: BarShapeProps, top: boolean) => {
     const month = (p as unknown as { payload: ActivityMonth }).payload.month;
     const height = Math.max(0, Number(p.height) - (top ? 2 : 0));
-    return <Rectangle x={p.x} y={p.y} width={p.width} height={height} radius={[4, 4, 0, 0]} className={cn("cursor-pointer transition-colors duration-300", top ? "fill-sky" : picked && picked !== month ? "fill-hairline" : "fill-coal")} onClick={() => pick(month)} />;
+    return <Rectangle x={p.x} y={p.y} width={p.width} height={height} radius={[4, 4, 0, 0]} className={cn("cursor-pointer transition-colors duration-300", top ? "fill-salmon" : picked && picked !== month ? "fill-hairline" : "fill-coal")} onClick={() => pick(month)} />;
   };
   return (
     <MotionConfig reducedMotion="user" transition={{ type: "spring", stiffness: 320, damping: 36 }}>
@@ -60,7 +60,7 @@ export function Activity({ title, months, current, links }: { title: string; mon
 <div className="flex min-h-9 flex-wrap items-center gap-x-4 gap-y-1">
               <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
               <li className="flex items-center gap-2"><span className="size-3 rounded-sm bg-coal" aria-hidden />Travaillé</li>
-              <li className="flex items-center gap-2"><span className="size-3 rounded-sm bg-sky" aria-hidden />Absence, {formatDays(absent)}</li>
+              <li className="flex items-center gap-2"><span className="size-3 rounded-sm bg-salmon" aria-hidden />Absence, {formatDays(absent)}</li>
             </ul>
               {picked ? <Button size="sm" variant="ghost" onClick={() => setPicked(null)}>Tous les mois</Button> : null}
             </div>

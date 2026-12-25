@@ -80,7 +80,7 @@ export function Search({ entries, className }: { entries: SearchEntry[]; classNa
         placeholder="Rechercher…" value={query}
         onChange={(e) => { setQuery(e.target.value); setActive(0); setOpen(true); }}
         onFocus={() => setOpen(true)} onKeyDown={onKey}
-        className="h-10 w-full rounded-md border border-transparent bg-canvas pr-16 pl-10 text-sm transition-colors outline-none placeholder:text-muted-foreground hover:border-line focus-visible:border-brand focus-visible:bg-surface focus-visible:ring-1 focus-visible:ring-brand"
+        className="h-10 w-full rounded-md border border-transparent bg-canvas pr-16 pl-10 text-sm transition-colors outline-none placeholder:text-muted-foreground hover:border-line focus-visible:border-ink focus-visible:bg-surface focus-visible:ring-2 focus-visible:ring-brand"
       />
       <kbd className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 rounded-xs border bg-surface px-1.5 py-0.5 font-sans text-xs text-muted-foreground" aria-hidden>Ctrl K</kbd>
       {open ? (

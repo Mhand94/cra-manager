@@ -347,77 +347,97 @@ export function MissionButton({ clientId, mission, people, label }: { clientId: 
 /* ---------- Paramètres ---------- */
 
 interface Company {
-  name: string; address: string; siren: string; vatNumber: string; legalMentions: string; craDeadlineDay: number; dayMinutes: number; retentionYears: number; logo: string | null;
+  name: string; address: string; siren: string; vatNumber: string; legalMentions: string; craDeadlineDay: number; dayMinutes: number; retentionYears: number;
 }
 
-export function CompanyForm({ company }: { company: Company }) {
-  const [failure, setFailure] = useState<Failure>(null);
-  const [pending, start] = useTransition();
+/** Le logo de l'entreprise : il remplace celui de l'application dans le menu, à la connexion et sur les PDF. */
+export function LogoForm({ logo }: { logo: string | null }) {
   const [uploading, upload] = useTransition();
   return (
-    <div className="grid gap-6">
-      <Section title="Logo">
-        <div className="flex flex-wrap items-center gap-4">
-          <div className="grid h-24 w-48 place-items-center rounded-lg bg-canvas p-3">
-            {company.logo ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={company.logo} alt="Logo actuel" className="max-h-full max-w-full object-contain" />
-            ) : <Logo className="text-lg" />}
-          </div>
-          <form
-            className="flex flex-wrap gap-3"
-            onChange={(e) => {
-              const form = new FormData(e.currentTarget);
-              upload(async () => {
-                const r = await saveLogoAction(form);
-                if (r.ok) toast.success("Logo enregistré");
-                else toast.error(r.error);
-              });
-            }}
-          >
-            <label className={cn(buttonVariants({ variant: "outline" }), "cursor-pointer has-focus-visible:ring-2 has-focus-visible:ring-ring")}>
-              {uploading ? "Envoi en cours" : company.logo ? "Remplacer" : "Choisir une image"}
-              <input type="file" name="file" accept="image/png,image/jpeg" className="sr-only" disabled={uploading} />
-            </label>
-            {company.logo ? <ActionButton variant="destructive" action={() => saveLogoAction(new FormData())} success="Logo retiré">Retirer</ActionButton> : null}
-          </form>
-          <p className="basis-full text-sm text-muted-foreground">PNG (fond transparent de préférence) ou JPEG, 5 Mo au plus. Il apparaît dans l’application, à la connexion et sur les PDF. Sans image, l’application et les PDF portent le logo par défaut.</p>
+    <Section title="Logo" description="Il apparaît dans l’application, à la connexion et sur les PDF.">
+      <div className="flex flex-wrap items-center gap-4">
+        <div className="grid h-24 w-48 place-items-center rounded-lg bg-canvas p-3">
+          {logo ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={logo} alt="Logo actuel" className="max-h-full max-w-full object-contain" />
+          ) : <Logo className="text-lg" />}
         </div>
-      </Section>
-      <Section title="Entreprise">
         <form
-          className="grid gap-4"
-          onSubmit={(e) => {
-            e.preventDefault();
+          className="flex flex-wrap gap-3"
+          onChange={(e) => {
             const form = new FormData(e.currentTarget);
-            start(async () => {
-              const r = await saveCompanyAction({
-                name: str(form, "name"), address: str(form, "address"), siren: str(form, "siren"), vatNumber: str(form, "vatNumber"), legalMentions: str(form, "legalMentions"),
-                craDeadlineDay: Number(str(form, "craDeadlineDay")), dayMinutes: Math.round((num(str(form, "dayHours")) ?? 0) * 60),
-                retentionYears: Number(str(form, "retentionYears")),
-              });
-              setFailure(r.ok ? null : r);
-              if (r.ok) toast.success("Paramètres enregistrés");
+            upload(async () => {
+              const r = await saveLogoAction(form);
+              if (r.ok) toast.success("Logo enregistré");
+              else toast.error(r.error);
             });
           }}
         >
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Input label="Nom" name="name" required defaultValue={company.name} className="sm:col-span-2" />
-            <Input label="Adresse" name="address" defaultValue={company.address} className="sm:col-span-2" />
-            <Input label="SIREN" name="siren" defaultValue={company.siren} />
-            <Input label="Numéro de TVA" name="vatNumber" defaultValue={company.vatNumber} />
-          </div>
-          <Textarea label="Mentions en bas des PDF" name="legalMentions" defaultValue={company.legalMentions} maxLength={600} rows={2} />
+          <label className={cn(buttonVariants({ variant: "outline" }), "cursor-pointer has-focus-visible:ring-2 has-focus-visible:ring-ring")}>
+            {uploading ? "Envoi en cours" : logo ? "Remplacer" : "Choisir une image"}
+            <input type="file" name="file" accept="image/png,image/jpeg" className="sr-only" disabled={uploading} />
+          </label>
+          {logo ? <ActionButton variant="destructive" action={() => saveLogoAction(new FormData())} success="Logo retiré">Retirer</ActionButton> : null}
+        </form>
+        <p className="basis-full text-sm text-muted-foreground">PNG (fond transparent de préférence) ou JPEG, 5 Mo au plus. Sans image, l’application et les PDF portent le logo par défaut.</p>
+      </div>
+    </Section>
+  );
+}
+
+/**
+ * Les réglages de l'entreprise, en deux écrans : `identity` (coordonnées et mentions des PDF) et `rules` (CRA et conservation).
+ * Ils s'enregistrent ensemble : chaque écran renvoie tels quels les champs qu'il ne montre pas.
+ */
+export function CompanyForm({ company, part }: { company: Company; part: "identity" | "rules" }) {
+  const [failure, setFailure] = useState<Failure>(null);
+  const [pending, start] = useTransition();
+  const identity = part === "identity";
+  return (
+    <Section
+      title={identity ? "Coordonnées" : "CRA et conservation"}
+      description={identity ? "Elles figurent en pied des PDF envoyés aux clients." : "Les règles communes à toute l’équipe."}
+    >
+      <form
+        className="grid gap-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const form = new FormData(e.currentTarget);
+          start(async () => {
+            const r = await saveCompanyAction({
+              name: identity ? str(form, "name") : company.name, address: identity ? str(form, "address") : company.address,
+              siren: identity ? str(form, "siren") : company.siren, vatNumber: identity ? str(form, "vatNumber") : company.vatNumber,
+              legalMentions: identity ? str(form, "legalMentions") : company.legalMentions,
+              craDeadlineDay: identity ? company.craDeadlineDay : Number(str(form, "craDeadlineDay")),
+              dayMinutes: identity ? company.dayMinutes : Math.round((num(str(form, "dayHours")) ?? 0) * 60),
+              retentionYears: identity ? company.retentionYears : Number(str(form, "retentionYears")),
+            });
+            setFailure(r.ok ? null : r);
+            if (r.ok) toast.success("Paramètres enregistrés");
+          });
+        }}
+      >
+        {identity ? (
+          <>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Input label="Nom" name="name" required defaultValue={company.name} className="sm:col-span-2" />
+              <Input label="Adresse" name="address" defaultValue={company.address} className="sm:col-span-2" />
+              <Input label="SIREN" name="siren" defaultValue={company.siren} />
+              <Input label="Numéro de TVA" name="vatNumber" defaultValue={company.vatNumber} />
+            </div>
+            <Textarea label="Mentions en bas des PDF" name="legalMentions" defaultValue={company.legalMentions} maxLength={600} rows={2} />
+          </>
+        ) : (
           <div className="grid gap-4 sm:grid-cols-2">
             <Input label="Date limite du CRA" name="craDeadlineDay" type="number" min={1} max={28} required defaultValue={company.craDeadlineDay} hint="Jour du mois suivant. Le 3 : le CRA de janvier est attendu au plus tard le 3 février." />
             <Input label="Durée d’une journée, en heures" name="dayHours" inputMode="decimal" required defaultValue={formatNumber(company.dayMinutes / 60)} hint="Convertit les heures en jours. Les CRA existants gardent leur valeur." />
             <Input label="Conservation après un départ, en années" name="retentionYears" type="number" min={1} max={50} required defaultValue={company.retentionYears} className="sm:col-span-2" hint="Passé ce délai, vous pourrez effacer toutes les données d’un salarié parti. Rien n’est effacé automatiquement." />
           </div>
-          <FormError>{failure?.error}</FormError>
-          <Button type="submit" variant="default" pending={pending} className="justify-self-start">Enregistrer</Button>
-        </form>
-      </Section>
-    </div>
+        )}
+        <FormError>{failure?.error}</FormError>
+        <Button type="submit" variant="default" pending={pending} className="justify-self-start">Enregistrer</Button>
+      </form>
+    </Section>
   );
 }
 

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { LeaveButton } from "@/components/leave/dialog";
 import { AllLeaves, PendingLeaves } from "@/components/leave/list";
+import { LeaveTabs } from "@/components/leave/tabs";
 import { Empty, PageHeader, Section } from "@/components/kit/core";
 import { UrlFilters } from "@/components/url-filters";
 import { today } from "@/domain/dates";
@@ -35,6 +36,7 @@ export default async function TeamLeaves({ searchParams }: PageProps<"/gestion/c
       <PageHeader title="Congés de l’équipe">
         <LeaveButton {...shared} userId={admin.id} employees={employees.map((e) => ({ id: e.id, name: e.name }))} variant="outline" />
       </PageHeader>
+      <LeaveTabs current="/gestion/conges" />
       <div className="grid gap-10">
         <Section title="À traiter" look="open">
           {items.length ? <PendingLeaves items={items} {...shared} /> : <Empty title="Aucune demande en attente">Les nouvelles demandes arrivent ici, avec le solde et les collègues déjà absents.</Empty>}

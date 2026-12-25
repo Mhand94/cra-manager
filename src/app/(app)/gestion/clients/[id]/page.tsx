@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ClientButton, MissionButton, StateActions } from "@/components/admin-forms";
-import { Empty, Initials, Notice, PageHeader, Section, Tag } from "@/components/kit/core";
+import { Empty, Face, Notice, PageHeader, Section, Tag } from "@/components/kit/core";
 import { formatDate, formatNumber, today } from "@/domain/dates";
 import { getClient, type MissionDetail } from "@/server/services/clients";
 import { listEmployees } from "@/server/services/employees";
@@ -65,7 +65,7 @@ export default async function ClientPage({ params }: PageProps<"/gestion/clients
                     <div className="mt-4 border-t pt-4 text-sm">
                       <p className="mb-2 text-muted-foreground">Salariés affectés</p>
                       {m.members.length ? (
-                        <ul className="flex flex-wrap gap-x-5 gap-y-2">{m.members.map((p) => <li key={p.id} className="flex items-center gap-2 font-medium"><Initials name={p.name} size="sm" />{p.name}</li>)}</ul>
+                        <ul className="flex flex-wrap gap-x-5 gap-y-2">{m.members.map((p) => <li key={p.id} className="flex items-center gap-2 font-medium"><Face name={p.name} size="sm" />{p.name}</li>)}</ul>
                       ) : <p>Aucun pour l’instant.</p>}
                     </div>
                   </li>

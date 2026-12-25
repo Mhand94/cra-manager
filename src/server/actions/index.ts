@@ -11,11 +11,12 @@ import { audit } from "../audit";
 import { auth } from "../auth";
 import { db } from "../db";
 import { UserError } from "../errors";
-import { createFirstAdmin, requestReset, sendInvitation, setPasswordWithToken, signIn } from "../services/access";
+import { createFirstAdmin, requestReset, sendInvitation, setPasswordWithToken, signIn, verifyAccount } from "../services/access";
 import * as clients from "../services/clients";
 import * as cras from "../services/cra";
 import * as employees from "../services/employees";
 import * as leaves from "../services/leave";
+import { signOutOthers } from "../services/sessions";
 import * as settings from "../services/settings";
 import { actorOf, clientIp, getUser, requireAdmin, requireUser } from "../session";
 
@@ -49,6 +50,11 @@ export async function createFirstAccountAction(input: { firstName: string; lastN
       .parse(input);
     await createFirstAdmin(data, await clientIp());
   });
+}
+
+/** Validation du premier compte, depuis le lien reçu par e-mail. */
+export async function verifyAccountAction(input: { token: string }): Promise<Result<{ email: string }>> {
+  return run(async () => verifyAccount(z.string().max(100).parse(input.token), await clientIp()));
 }
 
 export async function verifyCodeAction(input: { code: string; backup: boolean }): Promise<Result> {
@@ -150,6 +156,14 @@ export async function updatePhoneAction(input: { phone: string | null }): Promis
   return run(async () => {
     const user = await requireUser();
     await employees.updateOwnPhone(actorOf(user), optional(30).parse(input.phone));
+    refresh();
+  });
+}
+
+export async function signOutOthersAction(): Promise<Result> {
+  return run(async () => {
+    const user = await requireUser();
+    await signOutOthers(actorOf(user), user.sessionId);
     refresh();
   });
 }

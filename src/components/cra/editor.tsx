@@ -1,8 +1,10 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, CloudAlert, CloudCheck, Copy, Download, Eraser, Loader, Lock, Comment, Pencil, Plus, Undo } from "@/components/icons";
+import { cn } from "cn";
+import { Building, Check, ChevronLeft, ChevronRight, CircleDashed, Clock, CloudAlert, CloudCheck, Copy, Download, Eraser, Loader, Lock, Comment, Pencil, Plus, Trash, Undo, Warning, type Icon } from "@/components/icons";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import {
   computeTotals, copyMonth, fill, getMinutes, isExceptional, moveTo, roomFor, setMinutes, workedOn,
@@ -11,9 +13,10 @@ import {
 import { addMonths, capitalize, formatDateLong, formatDateShort, formatDateTime, formatDays, formatMonth, formatMonthTitle, formatNumber, monthName, ofMonth } from "@/domain/dates";
 import { sheetAction } from "@/server/actions";
 import type { CraSheet } from "@/server/services/cra";
-import { AnchorButton, Button, CraTag, Initials, LinkButton, Notice } from "../kit/core";
+import { AnchorButton, Button, CraTag, Face, LinkButton, Notice } from "../kit/core";
 import { ActionButton, Dialog, DialogActions } from "../kit/dialog";
 import { Select, Textarea } from "../kit/form";
+import { Hero, ON_NIGHT, type KpiTone } from "../home/figures";
 import { DesktopGrid } from "./grid";
 import { MobileMonth } from "./mobile";
 import { SubmitDialog } from "./submit";
@@ -159,24 +162,41 @@ export function CraEditor({ sheet, previous, review = false, nav, afterReview = 
     onNote: setNoteDate,
   };
   const empty = totals.worked === 0;
+  /** L'administrateur relit : la page résume, montre et fait décider. Dès qu'il modifie, elle redevient l'éditeur. */
+  const reviewing = review && !editing;
 
   return (
     <div>
-      <header className="mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 lg:mb-6">
-        <div>
-          {review ? <h1 className="flex items-center gap-3 text-2xl"><Initials name={sheet.userName} size="lg" />{sheet.userName}</h1> : null}
+      {review ? (
+        <header className="mb-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
+          <div className="flex min-w-0 items-center gap-4">
+            <Face name={sheet.userName} size="lg" className="size-12" />
+            <div className="min-w-0">
+              <h1 className="truncate text-2xl lg:text-3xl">{sheet.userName}</h1>
+              <p className="mt-0.5 truncate text-muted-foreground">{sheet.jobTitle ?? "Poste non renseigné"}</p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-3 max-sm:w-full">
+            {editing ? <><SaveIndicator state={state} onRetry={() => void flush()} /><CraTag status={sheet.status} /></> : null}
+            <MonthNav month={sheet.month} nav={nav} />
+            <Downloads sheet={sheet} review />
+            {reviewing ? <ReviewTools sheet={sheet} act={act} setEditing={setEditing} /> : null}
+          </div>
+        </header>
+      ) : (
+        <header className="mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 lg:mb-6">
           <div className="flex items-center gap-1">
-            {review ? <p className="mr-2 font-semibold">{formatMonthTitle(sheet.month)}</p> : <h1 className="mr-2 text-2xl">{formatMonthTitle(sheet.month)}</h1>}
+            <h1 className="mr-2 text-2xl">{formatMonthTitle(sheet.month)}</h1>
             <MonthLink href={nav.previous} label="Mois précédent" icon={ChevronLeft} />
             <MonthLink href={nav.next} label="Mois suivant" icon={ChevronRight} />
           </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          {readOnly ? null : <SaveIndicator state={state} onRetry={() => void flush()} />}
-          <CraTag status={sheet.status} own={!review} />
-          <Downloads sheet={sheet} review={review} />
-        </div>
-      </header>
+          <div className="flex flex-wrap items-center gap-3">
+            {readOnly ? null : <SaveIndicator state={state} onRetry={() => void flush()} />}
+            <CraTag status={sheet.status} own />
+            <Downloads sheet={sheet} review={false} />
+          </div>
+        </header>
+      )}
 
       <div className="mb-4 grid gap-3 empty:hidden">
         {state === "conflict" ? (
@@ -228,10 +248,28 @@ export function CraEditor({ sheet, previous, review = false, nav, afterReview = 
         </div>
       ) : null}
 
-      {review && !editing ? <AdminTools sheet={sheet} act={act} setEditing={setEditing} /> : null}
+      {reviewing ? (
+        <ReviewSummary sheet={sheet} totals={totals}>
+          <ReviewActions sheet={sheet} editing={false} setEditing={setEditing} act={act} flush={flush} night />
+        </ReviewSummary>
+      ) : null}
       <DesktopGrid {...grid} />
       <MobileMonth {...grid} />
 
+      {reviewing ? <ReviewNotes notes={notes} comment={draft.comment} /> : null}
+      {reviewing && sheet.id && sheet.status !== "approved" ? (
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t pt-4">
+          <p className="text-sm text-muted-foreground">Supprimer ce CRA efface tout le temps saisi par {sheet.userName} en {formatMonth(sheet.month)}.</p>
+          <ActionButton
+            variant="destructive" size="sm" action={() => act({ kind: "delete" })} success="CRA supprimé"
+            confirm={{ title: "Supprimer ce CRA ?", body: `Tout le temps saisi par ${sheet.userName} en ${formatMonth(sheet.month)} sera effacé.`, label: "Supprimer" }}
+          >
+            <Trash className="size-4" aria-hidden /> Supprimer ce CRA
+          </ActionButton>
+        </div>
+      ) : null}
+
+      {reviewing ? null : <>
       {totals.byClient.length ? (
         <p className="tabular mt-3 px-1 text-sm">
           <span className="text-muted-foreground">Jours par client : </span>
@@ -280,6 +318,7 @@ export function CraEditor({ sheet, previous, review = false, nav, afterReview = 
           </div>
         </div>
       </footer>
+      </>}
 
       <NoteDialog
         key={noteDate ?? "closed"}
@@ -372,8 +411,8 @@ function Coverage({ totals }: { totals: CraTotals }) {
         </p>
       </div>
       <div className="mt-1.5 flex h-2 overflow-hidden rounded-full bg-hairline" aria-hidden>
-        <span className="bg-coal transition-[width] duration-200" style={{ width: pct(Math.max(0, covered - absent)) }} />
-        <span className="bg-sky transition-[width] duration-200" style={{ width: pct(absent) }} />
+        <span className="bg-plot-work transition-[width] duration-200" style={{ width: pct(Math.max(0, covered - absent)) }} />
+        <span className="bg-salmon transition-[width] duration-200" style={{ width: pct(absent) }} />
       </div>
       <p className="mt-1 truncate text-sm text-muted-foreground max-sm:text-xs" aria-live="polite">
         {complete ? "Le mois est complet." : expected === 0 ? "Aucun jour ouvré ce mois-ci." : `Il manque ${shown}${missing.length > 3 ? ` et ${missing.length - 3} autre${missing.length > 4 ? "s" : ""}` : ""}`}
@@ -387,41 +426,171 @@ interface ReviewProps {
   act: (a: Parameters<typeof sheetAction>[1]) => ReturnType<typeof sheetAction>;
 }
 
-/** Interventions rares, tenues à l'écart de Valider et Rejeter. */
-function AdminTools({ sheet, act, setEditing }: ReviewProps & { setEditing: (v: boolean) => void }) {
-  const { status } = sheet;
+/** Dans l'en-tête, à côté du PDF : modifier le CRA à la place du salarié, ou le déverrouiller une fois validé. */
+function ReviewTools({ sheet, act, setEditing }: ReviewProps & { setEditing: (v: boolean) => void }) {
+  if (sheet.status === "approved")
+    return (
+      <ActionButton
+        action={() => act({ kind: "unlock" })} success="CRA déverrouillé"
+        confirm={{ title: "Déverrouiller ce CRA ?", body: "Il redevient un brouillon. Le salarié devra le signer et le soumettre à nouveau.", label: "Déverrouiller" }}
+      >
+        <Lock className="size-4" aria-hidden /> Déverrouiller
+      </ActionButton>
+    );
+  return <Button onClick={() => setEditing(true)}><Pencil className="size-4" aria-hidden /> {sheet.id ? "Modifier" : "Créer ce CRA"}</Button>;
+}
+
+/** Choix du mois, dans la forme de celui de l'accueil. */
+function MonthNav({ month, nav }: { month: string; nav: Props["nav"] }) {
+  const arrow = "grid size-8 place-items-center rounded-sm text-coal pointer-coarse:size-11";
+  const live = "transition-colors hover:bg-canvas active:bg-hairline";
   return (
-    <div className="mb-3 flex flex-wrap gap-2">
-        {sheet.id && status !== "approved" ? (
-          <ActionButton
-            variant="destructive" action={() => act({ kind: "delete" })} success="CRA supprimé"
-            confirm={{ title: "Supprimer ce CRA ?", body: `Tout le temps saisi par ${sheet.userName} en ${formatMonth(sheet.month)} sera effacé.`, label: "Supprimer" }}
-          >
-            Supprimer
-          </ActionButton>
-        ) : null}
-        {status === "approved" ? (
-          <ActionButton
-            action={() => act({ kind: "unlock" })} success="CRA déverrouillé"
-            confirm={{ title: "Déverrouiller ce CRA ?", body: "Il redevient un brouillon. Le salarié devra le signer et le soumettre à nouveau.", label: "Déverrouiller" }}
-          >
-            <Lock className="size-4" aria-hidden /> Déverrouiller
-          </ActionButton>
-        ) : (
-          <Button onClick={() => setEditing(true)}>
-            <Pencil className="size-4" aria-hidden /> {sheet.id ? "Modifier" : "Créer ce CRA"}
-          </Button>
-        )}
+    <div className="flex items-center rounded-md border bg-surface p-0.5 max-sm:w-full max-sm:justify-between">
+      {nav.previous
+        ? <Link href={nav.previous} aria-label="Mois précédent" className={cn(arrow, live)}><ChevronLeft className="size-4" aria-hidden /></Link>
+        : <span className={cn(arrow, "text-ash")} aria-hidden><ChevronLeft className="size-4" /></span>}
+      <span className="min-w-36 px-2 text-center text-sm font-medium">{formatMonthTitle(month)}</span>
+      {nav.next
+        ? <Link href={nav.next} aria-label="Mois suivant" className={cn(arrow, live)}><ChevronRight className="size-4" aria-hidden /></Link>
+        : <span className={cn(arrow, "text-ash")} aria-hidden><ChevronRight className="size-4" /></span>}
     </div>
   );
 }
 
+const REVIEW_STATES: Record<CraSheet["status"], [string, KpiTone]> = {
+  draft: ["Brouillon", "plain"], submitted: ["À valider", "todo"], approved: ["Validé", "done"], rejected: ["À corriger", "late"],
+};
+
+/** En-tête d'une tuile de relecture : l'icône dans sa pastille, puis le titre, comme sur l'accueil. */
+const TileTitle = ({ icon: Glyph, children }: { icon: Icon; children: ReactNode }) => (
+  <h2 className="flex items-center gap-2.5 text-base">
+    <span className="grid size-8 shrink-0 place-items-center rounded-md bg-wash text-ink" aria-hidden><Glyph className="size-4.5" strokeWidth={1.75} /></span>
+    <span className="truncate">{children}</span>
+  </h2>
+);
+
+/**
+ * Le haut de la relecture, dans le langage de l'accueil : la carte sombre dit où en est le mois et porte la décision ;
+ * à côté, la répartition par client (la base de la facturation) et le suivi du CRA, de la saisie à la validation.
+ */
+function ReviewSummary({ sheet, totals, children }: { sheet: CraSheet; totals: CraTotals; children: ReactNode }) {
+  const { expected, covered, worked, absent, internal, byClient } = totals;
+  const short = Math.max(0, expected - covered);
+  const [badge, tone] = REVIEW_STATES[sheet.status];
+  const share = (days: number) => `${worked ? Math.min(100, (days / worked) * 100) : 0}%`;
+  const rows = [...byClient.map((c) => ({ key: c.id, name: c.name, days: c.days })), ...(internal ? [{ key: "interne", name: "Temps interne", days: internal }] : [])];
+  return (
+    <div className="@container mb-4 @5xl:mb-5">
+      <div className="grid grid-cols-1 gap-4 @3xl:grid-cols-2 @5xl:grid-cols-12 @5xl:gap-5">
+        <Hero
+          className="@3xl:col-span-2 @5xl:col-span-6" title={`CRA ${ofMonth(sheet.month)}`} badge={badge} tone={tone}
+          note={expected === 0 ? undefined : short ? `Il manque ${formatDays(short)}` : "Mois complet"}
+          value={formatNumber(covered)} unit={`sur ${formatNumber(expected)} ${expected >= 2 ? "jours ouvrés" : "jour ouvré"}`}
+          parts={[
+            { key: "worked", label: "Travaillés", value: worked, mark: "bg-brand" },
+            { key: "absent", label: "Absences", value: absent, mark: "bg-salmon" },
+            { key: "short", label: "Manquants", value: short, mark: "bg-surface/30" },
+          ]}
+          action={<div className="flex flex-wrap gap-2 max-sm:w-full max-sm:*:flex-1">{children}</div>}
+        />
+        <section className="card flex min-w-0 flex-col gap-4 p-4 sm:p-5 @5xl:col-span-3">
+          <TileTitle icon={Building}>Jours par client</TileTitle>
+          {rows.length ? (
+            <ul className="grid gap-3.5">
+              {rows.map((r) => (
+                <li key={r.key}>
+                  <p className="flex items-baseline justify-between gap-3 text-sm">
+                    <span className="truncate font-medium text-ink">{r.name}</span>
+                    <span className="tabular shrink-0 font-semibold">{formatDays(r.days)}</span>
+                  </p>
+                  <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-hairline" aria-hidden><span className="block h-full rounded-full bg-plot-work" style={{ width: share(r.days) }} /></span>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="text-sm text-muted-foreground">Aucun jour saisi ce mois-ci.</p>}
+        </section>
+        <section className="card flex min-w-0 flex-col gap-4 p-4 sm:p-5 @5xl:col-span-3">
+          <TileTitle icon={Clock}>Suivi</TileTitle>
+          <Track sheet={sheet} worked={worked + absent} />
+        </section>
+      </div>
+    </div>
+  );
+}
+
+const STEP_MARKS = {
+  done: ["bg-mint text-coal", Check], now: ["bg-cream text-ink", Clock], late: ["bg-rose text-danger", Warning], todo: ["bg-canvas text-ash", CircleDashed],
+} as const;
+
+/** Les trois temps d'un CRA : la saisie, la signature et l'envoi, la validation. */
+function Track({ sheet, worked }: { sheet: CraSheet; worked: number }) {
+  const { status } = sheet;
+  const sent = status === "submitted" || status === "approved";
+  const steps: { label: string; detail: string; state: keyof typeof STEP_MARKS }[] = [
+    {
+      label: "Saisie", state: sent ? "done" : "now",
+      detail: status === "rejected" ? "À corriger par le salarié" : worked ? `${formatDays(worked)} ${worked >= 2 ? "renseignés" : "renseigné"}` : "Rien de saisi pour l’instant",
+    },
+    {
+      label: sent && !sheet.signedName ? "Envoi sans signature" : "Signature et envoi", state: sent ? "done" : "todo",
+      detail: !sent ? (status === "rejected" ? "À renvoyer après correction" : "En attente du salarié")
+        : sheet.signedName && sheet.signedAt ? `${sheet.signedName}, le ${formatDateTime(sheet.signedAt)}`
+        : sheet.submittedAt ? `Par l’administrateur, le ${formatDateTime(sheet.submittedAt)}` : "Envoyé",
+    },
+    {
+      label: "Validation", state: status === "approved" ? "done" : status === "submitted" ? "now" : status === "rejected" ? "late" : "todo",
+      detail: status === "approved" ? `${sheet.approvedByName ?? "Validé"}${sheet.approvedAt ? `, le ${formatDateTime(sheet.approvedAt)}` : ""}`
+        : status === "submitted" ? "En attente de votre décision" : status === "rejected" ? "Renvoyé pour correction" : "Après l’envoi",
+    },
+  ];
+  return (
+    <ol className="grid gap-3.5">
+      {steps.map((step) => {
+        const [look, Glyph] = STEP_MARKS[step.state];
+        return (
+          <li key={step.label} className="flex gap-3">
+            <span className={cn("mt-0.5 grid size-6 shrink-0 place-items-center rounded-full", look)} aria-hidden><Glyph className="size-3.5" strokeWidth={2.25} /></span>
+            <p className="min-w-0 text-sm leading-snug">
+              <span className={cn("block font-medium", step.state === "todo" ? "text-stone" : "text-ink")}>{step.label}</span>
+              <span className="block text-muted-foreground">{step.detail}</span>
+            </p>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** Les commentaires à la relecture : une seule carte, et une simple ligne quand il n'y en a aucun. */
+function ReviewNotes({ notes, comment }: { notes: Record<string, string>; comment: string }) {
+  const list = Object.entries(notes).sort(([a], [b]) => a.localeCompare(b));
+  if (!list.length && !comment.trim()) return <p className="mt-4 rounded-lg bg-canvas px-4 py-3 text-sm text-muted-foreground @5xl:mt-5">Aucun commentaire sur ce mois.</p>;
+  return (
+    <section className="card mt-4 grid gap-x-10 gap-y-5 p-4 sm:p-5 lg:grid-cols-2">
+      <div className="min-w-0">
+        <TileTitle icon={Comment}>Commentaire du mois</TileTitle>
+        <p className="mt-3 whitespace-pre-wrap">{comment.trim() || <span className="text-sm text-muted-foreground">Aucun.</span>}</p>
+      </div>
+      <div className="min-w-0">
+        <TileTitle icon={Comment}>Commentaires par jour</TileTitle>
+        {list.length ? (
+          <ul className="mt-3 grid gap-2">
+            {list.map(([date, text]) => <li key={date}><span className="font-semibold">{capitalize(formatDateShort(date))}</span> <span>{text}</span></li>)}
+          </ul>
+        ) : <p className="mt-3 text-sm text-muted-foreground">Aucun.</p>}
+      </div>
+    </section>
+  );
+}
+
 function ReviewActions({
-  sheet, editing, setEditing, act, flush,
+  sheet, editing, setEditing, act, flush, night = false,
 }: ReviewProps & {
   editing: boolean;
   setEditing: (v: boolean) => void;
   flush: () => Promise<boolean>;
+  /** Posé sur la carte sombre : le bouton secondaire s'y adapte. */
+  night?: boolean;
 }) {
   if (editing) return <Button variant="default" onClick={async () => (await flush()) && setEditing(false)}><span>Terminer<span className="max-sm:sr-only"> la modification</span></span></Button>;
   const { status } = sheet;
@@ -432,7 +601,7 @@ function ReviewActions({
           variant="default" action={() => act({ kind: "submit", signature: "", acceptIncomplete: true })} success="CRA soumis"
           confirm={{ title: "Soumettre à la place du salarié ?", body: "Le CRA passera à valider sans la signature du salarié. Le PDF l’indiquera.", label: "Soumettre" }}
         >
-          Soumettre
+          Soumettre à sa place
         </ActionButton>
       ) : null}
       {status === "submitted" ? (
@@ -441,6 +610,7 @@ function ReviewActions({
             action={(reason) => act({ kind: "reject", reason })} success="CRA renvoyé au salarié"
             confirm={{ title: "Renvoyer pour correction", label: "Renvoyer" }}
             reason={{ label: "Que faut-il corriger ?", hint: "Le salarié lira ce message en haut de son CRA." }}
+            variant={night ? "ghost" : "outline"} className={night ? ON_NIGHT : undefined}
           >
             Rejeter
           </ActionButton>

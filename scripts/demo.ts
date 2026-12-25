@@ -4,7 +4,7 @@ import { getMinutes, isExceptional, isLineOpen, setMinutes } from "../src/domain
 import { addDays, addMonths, firstDay, isWeekend, lastDay, monthOf, today, type ISODate } from "../src/domain/dates";
 import type { Actor } from "../src/server/audit";
 import { closeDb, db } from "../src/server/db";
-import { user } from "../src/server/db/schema";
+import { client, user } from "../src/server/db/schema";
 import { writePassword } from "../src/server/services/access";
 import { saveClient, saveMission } from "../src/server/services/clients";
 import { approveSheet, getSheet, rejectSheet, saveSheet, submitSheet } from "../src/server/services/cra";
@@ -12,16 +12,22 @@ import { createEmployee } from "../src/server/services/employees";
 import { approveLeave, createLeave, refuseLeave } from "../src/server/services/leave";
 import { getHolidays, listLeaveTypes } from "../src/server/services/settings";
 
-/** Jeu de démonstration : entièrement fictif, refusé sur une base qui contient déjà des comptes. */
+/**
+ * Jeu de démonstration, entièrement fictif : dix salariés, quatre clients, six mois de CRA et de congés.
+ * Sur une base vide, il crée aussi une administratrice. Si le premier compte administrateur existe déjà
+ * (et rien d'autre : ni salarié, ni client), il s'ajoute autour de lui. Refusé dans tous les autres cas.
+ */
 export const DEMO_PASSWORD = "demonstration-cra";
 
 if (process.env.NODE_ENV === "production") throw new Error("Interdit en production.");
-const [existing] = await db.select({ n: count() }).from(user);
-if (existing!.n > 0) {
-  console.error("La base contient déjà des comptes : rien n’a été ajouté.");
+const accounts = await db.select({ id: user.id, name: user.name, email: user.email, role: user.role, status: user.status }).from(user);
+const [clients] = await db.select({ n: count() }).from(client);
+if (accounts.some((a) => a.role !== "admin") || clients!.n > 0) {
+  console.error("La base contient déjà des salariés ou des clients : rien n’a été ajouté.");
   await closeDb();
   process.exit(1);
 }
+const owner = accounts.find((a) => a.status === "active");
 
 const system: Actor = { id: "systeme", name: "Démonstration", role: "admin" };
 const now = today();
@@ -43,14 +49,18 @@ async function person(firstName: string, lastName: string, jobTitle: string, mor
   return { id, name: `${firstName} ${lastName}`, role: more.role ?? ("employee" as const) } satisfies Actor;
 }
 
-const admin = await person("Nadia", "Ferrand", "Direction", { role: "admin" });
+const admin: Actor = owner ? { id: owner.id, name: owner.name, role: "admin" } : await person("Nadia", "Ferrand", "Direction", { role: "admin" });
 const lea = await person("Léa", "Marchetti", "Développeuse");
 const tom = await person("Tom", "Beaurepaire", "Consultant data", { cp: 3 });
 const ines = await person("Inès", "Kowalski", "Cheffe de projet", { schedule: [1, 1, 0.5, 1, 1, 0, 0] });
 const paul = await person("Paul", "Vasseur", "Administrateur systèmes", { entryUnit: "hour" });
 const sana = await person("Sana", "Le Guen", "Développeuse");
 const marc = await person("Marc", "Oliveira", "Consultant sécurité", { cp: 22 });
-const team = [lea, tom, ines, paul, sana, marc];
+const hugo = await person("Hugo", "Delmas", "Développeur");
+const chloe = await person("Chloé", "Bernier", "Designer UX", { schedule: [1, 1, 1, 1, 0, 0, 0] });
+const yanis = await person("Yanis", "Morel", "Consultant data", { cp: 12 });
+const elise = await person("Élise", "Garnier", "Cheffe de projet", { rtt: 8 });
+const team = [lea, tom, ines, paul, sana, marc, hugo, chloe, yanis, elise];
 
 const noClient = { siret: null, address: null, reportEmail: null, notes: null, contacts: [] };
 const contact = (name: string, jobTitle: string, email: string) => ({ name, jobTitle, email, phone: null });
@@ -59,12 +69,19 @@ const halle = await saveClient(system, null, {
 });
 const port = await saveClient(system, null, { ...noClient, name: "Port Atlantique (exemple)", address: "Nantes", reportEmail: "achats@port.example.com", contacts: [contact("Noé Tanguy", "Directeur technique", "noe@port.example.com")] });
 const clinique = await saveClient(system, null, { ...noClient, name: "Clinique des Tilleuls (exemple)", address: "Saint-Denis" });
+const mutuelle = await saveClient(system, null, {
+  ...noClient, name: "Mutuelle des Rives (exemple)", address: "Lyon", reportEmail: "projets@mutuelle.example.com", contacts: [contact("Jeanne Perrot", "Directrice du numérique", "jeanne@mutuelle.example.com")],
+});
 const missionBase = { startDate: start, endDate: null as string | null, purchaseOrder: null as string | null };
 const boutique = await saveMission(system, halle, null, { ...missionBase, name: "Refonte de la boutique", dailyRateCents: 52000, purchaseOrder: "BC-4471", soldDays: 220, memberIds: [lea.id, ines.id, sana.id] });
-const flux = await saveMission(system, port, null, { ...missionBase, name: "Tableau de bord des flux", dailyRateCents: 61000, purchaseOrder: "PA-2026-18", soldDays: 120, memberIds: [tom.id, lea.id] });
+const flux = await saveMission(system, port, null, { ...missionBase, name: "Tableau de bord des flux", dailyRateCents: 61000, purchaseOrder: "PA-2026-18", soldDays: 120, memberIds: [tom.id, lea.id, yanis.id] });
 const infra = await saveMission(system, port, null, { ...missionBase, name: "Infogérance", dailyRateCents: 48000, soldDays: null, memberIds: [paul.id] });
 const audit = await saveMission(system, clinique, null, { ...missionBase, name: "Audit de sécurité", dailyRateCents: 70000, soldDays: 60, endDate: `${addMonths(month, 2)}-15`, memberIds: [marc.id] });
-const missions: Record<string, string[]> = { [lea.id]: [boutique, flux], [tom.id]: [flux], [ines.id]: [boutique], [paul.id]: [infra], [sana.id]: [boutique], [marc.id]: [audit] };
+const espace = await saveMission(system, mutuelle, null, { ...missionBase, name: "Espace adhérents", dailyRateCents: 56000, purchaseOrder: "MR-0312", soldDays: 300, memberIds: [hugo.id, chloe.id, elise.id] });
+const missions: Record<string, string[]> = {
+  [lea.id]: [boutique, flux], [tom.id]: [flux], [ines.id]: [boutique], [paul.id]: [infra], [sana.id]: [boutique], [marc.id]: [audit],
+  [hugo.id]: [espace], [chloe.id]: [espace], [yanis.id]: [flux], [elise.id]: [espace],
+};
 
 /* ---------- Congés ---------- */
 const holidays = await getHolidays(start, lastDay(addMonths(month, 3)));
@@ -94,6 +111,14 @@ await leave(lea, "CP", addDays(now, 16), 5, { comment: "Les billets sont réserv
 await leave(tom, "CP", addDays(now, 9), 5, { comment: "Déménagement." });
 await leave(paul, "RTT", addDays(now, 25), 1, { endAm: true });
 await leave(tom, "RTT", past(1, "24"), 1, { decide: "refuse" });
+await leave(hugo, "CP", past(5, "14"), 5, { decide: "approve" });
+await leave(chloe, "RTT", past(2, "06"), 2, { decide: "approve" });
+await leave(yanis, "CP", past(3, "18"), 4, { decide: "approve" });
+await leave(elise, "MAL", past(4, "22"), 3, { decide: "approve" });
+await leave(elise, "CP", addDays(now, -1), 3, { decide: "approve" });
+await leave(chloe, "CP", addDays(now, 12), 3, { decide: "approve" });
+await leave(hugo, "CP", addDays(now, 20), 4, { comment: "Vacances d’hiver, dates souples si besoin." });
+await leave(yanis, "RTT", addDays(now, 7), 1, { startPm: true });
 
 /* ---------- CRA ---------- */
 async function writeCra(who: Actor, m: string, until: ISODate, skip: ISODate[] = []) {
@@ -121,12 +146,12 @@ for (let n = 6; n >= 2; n--) {
   }
 }
 const last = addMonths(month, -1);
-for (const who of [ines, paul]) {
+for (const who of [ines, paul, hugo]) {
   const { id } = await writeCra(who, last, lastDay(last));
   await submit(who, id);
   await approveSheet(admin, id);
 }
-for (const who of [sana, marc]) {
+for (const who of [sana, marc, chloe]) {
   const { id } = await writeCra(who, last, lastDay(last));
   await submit(who, id);
 }
@@ -140,9 +165,12 @@ for (const who of [sana, marc]) {
   await submit(lea, id);
   await approveSheet(admin, id);
 }
-for (const who of [lea, ines, sana, marc]) await writeCra(who, month, addDays(now < firstDay(month) ? firstDay(month) : now, -3));
+// Deux brouillons du mois dernier jamais envoyés : l'un presque complet, l'autre à peine commencé.
+await writeCra(yanis, last, `${last}-24`);
+await writeCra(elise, last, `${last}-09`);
+for (const who of [lea, ines, sana, marc, hugo, chloe, yanis]) await writeCra(who, month, addDays(now < firstDay(month) ? firstDay(month) : now, -3));
 
 await closeDb();
-console.log(`Démonstration prête. Mot de passe commun : ${DEMO_PASSWORD}
-Administratrice : ${"nadia.ferrand@example.com"}
+console.log(`Démonstration prête. Mot de passe commun des comptes fictifs : ${DEMO_PASSWORD}
+${owner ? `Administrateur : votre compte (${owner.email}), avec son propre mot de passe` : "Administratrice : nadia.ferrand@example.com"}
 Salariée : lea.marchetti@example.com`);

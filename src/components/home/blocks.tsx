@@ -6,7 +6,7 @@ import { describeHalves } from "@/domain/leave";
 import type { DayFill, PresenceDay, TeamRow } from "@/server/services/insights";
 import type { LeaveRow } from "@/server/services/leave";
 import { LeaveLines } from "../cards";
-import { CraTag, Initials, LeaveTag } from "../kit/core";
+import { CraTag, Face, LeaveTag } from "../kit/core";
 import { Paged } from "./paged";
 
 /** Nombre qui se déroule à l'arrivée. Le lecteur d'écran lit la valeur finale. */
@@ -37,7 +37,7 @@ function LightCell({ day, delay, className = "h-6" }: { day: DayFill; delay: num
           <span className="absolute inset-x-0 bottom-0 bg-hairline" style={{ height: `${Math.min(1, day.expected) * 100}%` }} />
           <span className="fill-up relative flex h-full flex-col-reverse" style={{ animationDelay: `${delay}ms` }}>
             <span className="bg-coal" style={{ height: `${Math.min(1, day.work) * 100}%` }} />
-            <span className="bg-sky" style={{ height: `${Math.min(1, day.leave) * 100}%` }} />
+            <span className="bg-salmon" style={{ height: `${Math.min(1, day.leave) * 100}%` }} />
           </span>
         </>
       )}
@@ -54,7 +54,7 @@ export function MonthStrip({ days, today }: { days: DayFill[]; today: ISODate })
       </div>
       <div className="mt-1.5 flex gap-0.5 sm:gap-1">
         {days.map((d, i) => (
-          <span key={d.date} className={cn("tabular block min-w-0 flex-1 text-center text-xs", d.date === today ? "font-semibold text-brand-deep" : "text-muted-foreground", (i % 5 !== 0 || i === 30) && d.date !== today && "max-sm:invisible")}>{dayOfMonth(d.date)}</span>
+          <span key={d.date} className={cn("tabular block min-w-0 flex-1 text-center text-xs", d.date === today ? "font-semibold text-link" : "text-muted-foreground", (i % 5 !== 0 || i === 30) && d.date !== today && "max-sm:invisible")}>{dayOfMonth(d.date)}</span>
         ))}
       </div>
     </div>
@@ -76,7 +76,7 @@ export function TeamWall({ rows, month, today }: { rows: TeamRow[]; month: ISOMo
       <div className={cn(ROW, "mb-1 px-2 @max-xl:hidden")} aria-hidden>
         <div className="col-start-2 flex gap-[3px] @4xl:gap-1">
           {rows[0]!.days.map((d) => (
-            <span key={d.date} className={cn("tabular flex min-w-0 flex-1 justify-center text-xs", d.date === today ? "font-semibold text-brand-deep" : "text-muted-foreground", !landmark(d.date) && "@max-[60rem]:invisible")}>{dayOfMonth(d.date)}</span>
+            <span key={d.date} className={cn("tabular flex min-w-0 flex-1 justify-center text-xs", d.date === today ? "font-semibold text-link" : "text-muted-foreground", !landmark(d.date) && "@max-[60rem]:invisible")}>{dayOfMonth(d.date)}</span>
           ))}
         </div>
       </div>
@@ -84,7 +84,7 @@ export function TeamWall({ rows, month, today }: { rows: TeamRow[]; month: ISOMo
         {sorted.map((r, row) => (
           <Link key={r.userId} href={`/gestion/cra/${r.userId}/${month}`} className={cn(ROW, "rounded-md px-2 py-2.5 transition-colors hover:bg-canvas")}>
             <span className="flex min-w-0 items-center gap-3">
-              <Initials name={r.name} size="lg" />
+              <Face name={r.name} size="lg" />
               <span className="truncate font-medium text-ink">{r.name}</span>
             </span>
             <span className="flex gap-0.5 @max-xl:order-last @max-xl:col-span-full @xl:gap-[3px] @4xl:gap-1" aria-hidden>
@@ -105,7 +105,7 @@ export function TeamWall({ rows, month, today }: { rows: TeamRow[]; month: ISOMo
 export function WallLegend({ today, className }: { today?: boolean; className?: string }) {
   return (
     <ul className={cn("flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground", className)}>
-      {[["Travaillé", "bg-coal"], ["Absence", "bg-sky"], ["À remplir", "bg-hairline"]].map(([label, color]) => (
+      {[["Travaillé", "bg-coal"], ["Absence", "bg-salmon"], ["À remplir", "bg-hairline"]].map(([label, color]) => (
         <li key={label} className="flex items-center gap-2"><span className={cn("size-3 rounded-sm", color)} aria-hidden />{label}</li>
       ))}
       {today ? <li className="flex items-center gap-2"><span className="size-3 rounded-full bg-brand" aria-hidden />Aujourd’hui</li> : null}
@@ -121,14 +121,14 @@ export function WeekPresence({ days, today, showLabel }: { days: PresenceDay[]; 
         <li key={d.date} className={cn("flex gap-x-4 gap-y-3 rounded-lg p-3 max-sm:items-center sm:min-h-40 sm:flex-col", d.date === today ? "bg-wash" : "bg-muted", d.holiday && "hatch")}>
           <p className="max-sm:w-12 max-sm:shrink-0" aria-current={d.date === today ? "date" : undefined}>
             <span className="block text-sm text-muted-foreground">{capitalize(WEEKDAYS_SHORT[weekday(d.date)]!)}</span>
-            <span className={cn("figure text-lg", d.date === today && "text-brand-deep")}>{dayOfMonth(d.date)}</span>
+            <span className={cn("figure text-lg", d.date === today && "text-link")}>{dayOfMonth(d.date)}</span>
           </p>
           {d.holiday ? <p className="text-sm font-semibold">{d.holiday}</p> : d.away.length ? (
             <ul className="grid min-w-0 gap-2">
               {d.away.slice(0, 4).map((a) => (
                 <li key={a.userId + a.half} className="min-w-0 text-sm" title={a.name}>
                   <span className="flex min-w-0 items-center gap-2">
-                    <Initials name={a.name} size="sm" className="*:bg-sky *:text-ink" />
+                    <Face name={a.name} size="sm" />
                     <span className="truncate font-semibold" aria-hidden>{a.name.split(" ")[0]}</span>
                     <span className="sr-only">{a.name}</span>
                   </span>

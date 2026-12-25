@@ -39,7 +39,7 @@ CRA Manager remplace les fichiers et les e-mails échangés chaque mois entre le
 | **Calendrier d'équipe** | Vue par mois ou par semaine, filtrée par salarié, client ou mission. |
 | **Clients et missions** | Contacts, dates, taux journalier, bon de commande, jours vendus et salariés affectés. |
 | **Salariés** | Invitation par e-mail, temps partiel, soldes de départ, départ et conservation des données. |
-| **Paramètres** | Coordonnées, logo, mentions légales, jours fériés, types d'absence et date limite des CRA. |
+| **Paramètres** | Pour chacun : profil, mot de passe, double authentification, appareils connectés, export de ses données. Pour l'administrateur : coordonnées, logo, mentions légales, date limite des CRA, conservation et journal d'activité. |
 
 ## Rôles
 
@@ -101,7 +101,7 @@ pnpm dev
 | http://localhost:3000 | L'application |
 | http://127.0.0.1:8031 | Les e-mails envoyés en développement |
 
-Pour partir d'un jeu de données fictif plutôt que d'une base vide, lancer `pnpm db:demo` avant la première inscription.
+Pour partir d'un jeu de données fictif plutôt que d'une base vide (dix salariés, quatre clients, six mois de CRA et de congés), lancer `pnpm db:demo` : avant la première inscription, il crée aussi une administratrice ; juste après, il s'ajoute autour du compte administrateur déjà créé. Il est refusé dès que la base contient un salarié ou un client.
 
 ## Configuration
 
@@ -135,8 +135,8 @@ Mise à jour, restauration, export et dépannage : **[guide d'exploitation](docs
 
 ## Première utilisation
 
-1. Ouvrir l'application. Tant qu'aucun compte n'existe, elle propose de créer celui de l'administrateur.
-2. Vérifier les **Paramètres** : coordonnées, logo, jours fériés et types d'absence.
+1. Ouvrir l'application. Tant qu'aucun compte n'existe, elle propose de créer celui de l'administrateur. Un e-mail de validation part aussitôt : le compte n'est actif qu'une fois son lien confirmé (24 heures). L'envoi des e-mails doit donc être réglé avant cette étape. Rien reçu ou adresse mal saisie : recommencer l'inscription remplace le compte en attente.
+2. Vérifier les **Paramètres** (coordonnées, logo), puis, dans **Congés**, les types d'absence et les jours fériés.
 3. Créer les **Clients et missions**.
 4. Ajouter les **Salariés** avec leur solde de départ. Chacun reçoit son invitation par e-mail.
 
@@ -148,7 +148,7 @@ Mise à jour, restauration, export et dépannage : **[guide d'exploitation](docs
 - **Mots de passe** hachés, 8 caractères au minimum ; ceux qui sont trop faciles à deviner sont refusés.
 - **Blocage** de 15 minutes après 5 échecs de connexion.
 - **Sessions** fermées après 30 minutes d'inactivité, et au plus tard après 12 heures.
-- **Double authentification** facultative, à activer depuis son profil.
+- **Double authentification** facultative, à activer dans Paramètres, « Mot de passe et sécurité ».
 - **Journal** des actions sensibles, enregistré en base.
 - **Sauvegarde** complète chaque nuit, conservée 30 jours. Elle reste sur le serveur : la recopier ailleurs.
 - **Données personnelles** : export par salarié, durée de conservation réglable et effacement après un départ.
@@ -163,7 +163,7 @@ Mise à jour, restauration, export et dépannage : **[guide d'exploitation](docs
 | `pnpm services` | Démarre la base et la boîte e-mail de test |
 | `pnpm db:generate` | Prépare une migration après un changement du schéma |
 | `pnpm db:migrate` | Applique les migrations |
-| `pnpm db:demo` | Remplit une base vide de données fictives |
+| `pnpm db:demo` | Remplit une base vide, ou qui n'a que son compte administrateur, de données fictives |
 | `pnpm admin:create <prénom> <nom> <e-mail>` | Invite un administrateur par e-mail |
 
 ## Structure du projet

@@ -2,17 +2,31 @@
 
 import { cn } from "cn";
 import { Lock } from "@/components/icons";
-import { Fragment, useEffect, useRef, type KeyboardEvent } from "react";
+import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { canMove, getMinutes, isLineOpen, nextValue, roomFor, workedOn, type CraDay, type CraLine } from "@/domain/cra";
-import { dayOfMonth, formatDateLong, formatNumber, isoWeek, startOfWeek, weekday, WEEKDAYS_LETTER } from "@/domain/dates";
+import { dayOfMonth, formatDateLong, formatNumber, isoWeek, startOfWeek, today, weekday, WEEKDAYS_LETTER } from "@/domain/dates";
 import type { GridProps } from "./editor";
 
 export const weeksOf = (days: CraDay[]) => [...Map.groupBy(days, (d) => startOfWeek(d.date)).values()];
 
-const off = (d: CraDay) => d.weekend || d.holiday !== null;
+/** Jour où l'on ne travaille pas : week-end, férié, ou jour hors du temps de travail de la personne (temps partiel). */
+const off = (d: CraDay) => d.weekend || d.holiday !== null || d.expected === 0;
 const label = (v: number) => (v === 0.5 ? "½" : formatNumber(v));
+/** Bande verticale des jours non travaillés, continue d'une ligne à l'autre. */
+const REST = "hatch bg-hairline/50";
+/** Case d'une valeur : un bloc plein pour une journée, à mi-hauteur pour une demie. */
+const BLOCK = "relative flex h-9 w-full items-end justify-center overflow-hidden rounded-sm";
 
-/** Grille mensuelle : clic, glisser, clavier. Une ligne par mission, une colonne par jour. */
+const Key = ({ mark, children }: { mark: string; children: ReactNode }) => (
+  <li className="flex items-center gap-1.5"><span className={cn("size-3 shrink-0 rounded-xs", mark)} aria-hidden />{children}</li>
+);
+
+/**
+ * Grille mensuelle : clic, glisser, clavier. Une ligne par mission, une colonne par jour.
+ * Les semaines sont détachées les unes des autres et portent leur total en pied : on lit le mois semaine par semaine.
+ * Une journée saisie est un bloc plein (le chiffre n'apparaît que pour une demie ou en heures) ; à la relecture,
+ * un jour ouvré resté vide est cerclé de pointillés et son numéro passe en rouge pâle.
+ */
 export function DesktopGrid(p: GridProps) {
   const { sheet, lines, entries, notes, totals, readOnly, activeKey, onActivate, onSet, onMove, onFill, onNote } = p;
   const { days, unit, dayMinutes } = sheet;
@@ -21,6 +35,9 @@ export function DesktopGrid(p: GridProps) {
   const paint = useRef<{ key: string; value: number } | null>(null);
   const weeks = weeksOf(days);
   const active = lines.find((l) => l.key === activeKey);
+  const now = today();
+  const colOf = new Map(days.map((d, i) => [d.date, i]));
+  const missing = new Set(readOnly ? totals.missing : []);
 
   useEffect(() => {
     const stop = () => (paint.current = null);
@@ -52,37 +69,54 @@ export function DesktopGrid(p: GridProps) {
     return nextValue(now, roomFor(entries, line, day, unit, dayMinutes), dayMinutes);
   };
 
-  const columns = { gridTemplateColumns: `minmax(164px, 232px) repeat(${days.length}, minmax(24px, 1fr)) 56px` };
+  /** Le nom de la ligne, les jours semaine par semaine avec 10 px entre deux semaines, puis le total. */
+  const columns = { gridTemplateColumns: `minmax(164px, 232px) ${weeks.map((w) => `repeat(${w.length}, minmax(24px, 1fr))`).join(" 10px ")} 64px` };
+  /** Une cellule par jour, avec l'espace qui sépare les semaines. */
+  const perDay = (render: (day: CraDay, col: number) => ReactNode) =>
+    weeks.flatMap((week, w) => [w ? <span key={`s${w}`} aria-hidden /> : null, ...week.map((d) => render(d, colOf.get(d.date)!))]);
+  /** Une cellule par semaine, sur toute sa largeur. */
+  const perWeek = (render: (week: CraDay[]) => ReactNode) =>
+    weeks.flatMap((week, w) => [w ? <span key={`s${w}`} aria-hidden /> : null, render(week)]);
+  const amount = (daysCount: number) => (hours ? `${formatNumber((daysCount * dayMinutes) / 60)} h` : `${label(daysCount)} j`);
 
   return (
-    <div className="card relative hidden overflow-x-auto p-2 xl:block xl:p-3">
+    <div className="card relative hidden overflow-x-auto p-3 xl:block xl:p-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-1 pb-3">
+        <h2 className="text-base">Temps du mois</h2>
+        <ul className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground" aria-label="Légende">
+          <Key mark="bg-plot-work">Travaillé</Key>
+          {totals.absent > 0 ? <Key mark="bg-salmon">Absence</Key> : null}
+          <Key mark={cn(REST, "shadow-ring")}>Non travaillé</Key>
+          {missing.size ? <Key mark="border border-dashed border-stone">À compléter</Key> : null}
+        </ul>
+      </div>
       {readOnly || !active ? null : (
-        <p className="px-2 pb-2 text-sm text-muted-foreground">
+        <p className="px-1 pb-3 text-sm text-muted-foreground">
           Cliquez ou glissez sur les jours. Un deuxième clic donne une demi-journée. Cliquez sur une semaine pour la remplir avec <strong className="font-semibold text-ink">{active.label}</strong>.
         </p>
       )}
-      <div ref={root} role="grid" aria-label="Temps du mois" aria-readonly={readOnly} className="tabular min-w-[964px]">
+      <div ref={root} role="grid" aria-label="Temps du mois" aria-readonly={readOnly} className="tabular min-w-[1000px]">
         <div role="row" className="grid items-end" style={columns}>
-          <span role="columnheader" className="sr-only">Mission</span>
+          <span role="columnheader" className="sr-only">Semaine</span>
           <span aria-hidden />
-          {weeks.map((week) => {
+          {perWeek((week) => {
             const n = isoWeek(week[0]!.date);
             const usable = !readOnly && active && week.some((d) => d.expected > 0);
             return (
-              <div key={n} role="columnheader" aria-colspan={week.length} style={{ gridColumn: `span ${week.length}` }} className="mb-1 px-0.5">
-              <button
-                type="button"
-                disabled={!usable}
-                onClick={() => active && onFill(active, week)}
-                className={cn(
-                  "min-h-7 w-full overflow-hidden rounded-md text-xs font-semibold whitespace-nowrap",
-                  usable ? "bg-canvas text-coal hover:bg-brand hover:text-surface" : "text-muted-foreground",
-                )}
-                title={usable ? `Remplir avec ${active.label}` : undefined}
-              >
-                {week.length > 2 ? `Sem. ${n}` : n}
-                {usable ? <span className="sr-only">, remplir avec {active.label}</span> : null}
-              </button>
+              <div key={n} role="columnheader" aria-colspan={week.length} style={{ gridColumn: `span ${week.length}` }} className="mb-1.5">
+                <button
+                  type="button"
+                  disabled={!usable}
+                  onClick={() => active && onFill(active, week)}
+                  className={cn(
+                    "h-6 w-full overflow-hidden rounded-sm border-b-2 text-xs font-semibold whitespace-nowrap",
+                    usable ? "border-line bg-canvas text-coal hover:border-brand-deep hover:bg-brand hover:text-ink" : "border-hairline text-muted-foreground",
+                  )}
+                  title={usable ? `Remplir avec ${active.label}` : `Semaine ${n}`}
+                >
+                  {week.length > 2 ? `Sem. ${n}` : n}
+                  {usable ? <span className="sr-only">, remplir avec {active.label}</span> : null}
+                </button>
               </div>
             );
           })}
@@ -91,26 +125,30 @@ export function DesktopGrid(p: GridProps) {
 
         <div role="row" className="grid border-b border-border" style={columns}>
           <span role="columnheader" className="self-end px-2 pb-2 text-sm text-muted-foreground">{hours ? "Heures" : "Missions"}</span>
-          {days.map((d) => {
+          {perDay((d) => {
             const note = notes[d.date];
+            const gap = missing.has(d.date);
             return (
-              <div key={d.date} role="columnheader" className={cn("text-center", off(d) && "hatch bg-hairline/50")}>
+              <div key={d.date} role="columnheader" className={cn("text-center", off(d) && REST)}>
                 <button
                   type="button"
                   disabled={readOnly && !note}
                   onClick={() => (readOnly ? undefined : onNote(d.date))}
-                  title={[formatDateLong(d.date), d.holiday, note].filter(Boolean).join("\n")}
-                  aria-label={`${formatDateLong(d.date)}${d.holiday ? `, ${d.holiday}` : ""}${note ? `, commentaire : ${note}` : ""}${readOnly ? "" : ". Commenter"}`}
-                  className={cn("relative block w-full rounded-sm pt-1 pb-2 leading-4", !readOnly && "hover:bg-hairline")}
+                  title={[formatDateLong(d.date), d.holiday, gap ? "À compléter" : null, note].filter(Boolean).join("\n")}
+                  aria-label={`${formatDateLong(d.date)}${d.holiday ? `, ${d.holiday}` : ""}${gap ? ", à compléter" : ""}${note ? `, commentaire : ${note}` : ""}${readOnly ? "" : ". Commenter"}`}
+                  className={cn("relative grid w-full justify-items-center rounded-sm pt-1 pb-2.5", !readOnly && "hover:bg-hairline")}
                 >
-                  <span className="block text-xs text-muted-foreground">{WEEKDAYS_LETTER[weekday(d.date)]}</span>
-                  <span className={cn("block text-sm font-semibold", off(d) && "text-muted-foreground")}>{dayOfMonth(d.date)}</span>
-                  {note ? <span className="absolute bottom-0.5 left-1/2 size-1.5 -translate-x-1/2 rounded-full bg-brand" /> : null}
+                  <span className="text-xs leading-4 text-muted-foreground">{WEEKDAYS_LETTER[weekday(d.date)]}</span>
+                  <span className={cn(
+                    "grid size-6 place-items-center rounded-full text-sm font-semibold",
+                    d.date === now ? "bg-ink text-surface" : gap ? "bg-rose text-danger" : off(d) && "text-muted-foreground",
+                  )}>{dayOfMonth(d.date)}</span>
+                  {note ? <span className="absolute bottom-0.5 left-1/2 size-1.5 -translate-x-1/2 rounded-full bg-brand-deep" /> : null}
                 </button>
               </div>
             );
           })}
-          <span role="columnheader" className="self-end pr-2 pb-2 text-right text-sm text-muted-foreground">Jours</span>
+          <span role="columnheader" className="self-end pr-2 pb-2 text-right text-sm text-muted-foreground">{hours ? "Jours" : "Total"}</span>
         </div>
 
         {lines.map((line, row) => {
@@ -118,8 +156,8 @@ export function DesktopGrid(p: GridProps) {
           const editable = !readOnly && line.editable !== null;
           return (
             <div key={line.key} role="row" className={cn("grid border-b border-border", on && "bg-canvas")} style={columns}>
-              <div role="rowheader" className="relative flex min-w-0 items-center gap-2 py-1 pl-3">
-                {on ? <span className="absolute inset-y-3 left-0 w-1 rounded-full bg-brand" aria-hidden /> : null}
+              <div role="rowheader" className="relative flex min-w-0 items-center gap-2 py-1.5 pl-3">
+                {on ? <span className="absolute inset-y-3 left-0 w-1 rounded-full bg-brand-deep" aria-hidden /> : null}
                 <button
                   type="button"
                   disabled={readOnly || !line.editable}
@@ -128,7 +166,7 @@ export function DesktopGrid(p: GridProps) {
                   title={`${line.label}\n${line.context}`}
                 >
                   <span className="block truncate text-sm font-semibold">{line.label}</span>
-                  <span className={cn("block truncate text-xs leading-6 text-muted-foreground", editable && "pr-20")}>{line.context}{line.editable ? "" : ", fermée"}</span>
+                  <span className={cn("block truncate text-xs leading-5 text-muted-foreground", editable && "pr-20")}>{line.context}{line.editable ? "" : ", fermée"}</span>
                 </button>
                 {editable ? (
                   <button
@@ -136,13 +174,13 @@ export function DesktopGrid(p: GridProps) {
                     onClick={() => (onActivate(line.key), onFill(line))}
                     aria-label={`Compléter le mois avec ${line.label}`}
                     title="Remplir tous les jours encore libres"
-                    className="absolute right-2 bottom-1 min-h-6 rounded-sm px-1 text-xs font-semibold text-coal underline underline-offset-2 hover:bg-brand hover:text-surface"
+                    className="absolute right-2 bottom-1 min-h-6 rounded-sm px-1 text-xs font-semibold text-coal underline underline-offset-2 hover:bg-brand hover:text-ink"
                   >
                     Compléter
                   </button>
                 ) : null}
               </div>
-              {days.map((day, col) => {
+              {perDay((day, col) => {
                 const minutes = getMinutes(entries, line.key, day.date);
                 const room = roomFor(entries, line, day, unit, dayMinutes);
                 const swap = !readOnly && room === 0 && minutes === 0 && canMove(entries, line, day, unit);
@@ -154,7 +192,7 @@ export function DesktopGrid(p: GridProps) {
                   <div
                     key={day.date}
                     role="gridcell"
-                    className={cn("px-px py-1", off(day) ? "hatch bg-hairline/50" : day.leaveMinutes >= day.expected && day.expected > 0 && "bg-sky/25")}
+                    className={cn("px-px py-1.5", off(day) ? REST : day.leaveMinutes >= day.expected && day.expected > 0 && "bg-salmon/25")}
                   >
                     {hours && !readOnly ? (
                       <HourCell
@@ -198,14 +236,15 @@ export function DesktopGrid(p: GridProps) {
                           if (keys[e.key]) focusCell(row, col + 1);
                         }}
                         className={cn(
-                          "relative flex h-10 w-full touch-none items-end justify-center overflow-hidden rounded-sm select-none",
-                          swap ? "cursor-pointer hover:shadow-[inset_0_0_0_2px_var(--color-stone)]" : locked ? "cursor-default" : "shadow-ring-strong hover:shadow-[0_0_0_2px_var(--color-indigo)]",
+                          BLOCK, "touch-none select-none",
+                          swap ? "cursor-pointer hover:shadow-[inset_0_0_0_2px_var(--color-stone)]" : locked ? "cursor-default" : "shadow-ring-strong hover:shadow-[0_0_0_2px_var(--color-ink)]",
                           !locked && !off(day) && "bg-surface",
+                          !minutes && missing.has(day.date) && "border border-dashed border-stone",
                         )}
                       >
-                        <span className="absolute inset-x-0 bottom-0 bg-coal transition-[height] duration-100" style={{ height: `${Math.min(1, ratio) * 100}%` }} aria-hidden />
-                        {minutes ? (
-                          <span className={cn("relative text-xs font-semibold text-surface", ratio >= 1 ? "mb-3" : "mb-0.5")}>
+                        <span className="absolute inset-x-0 bottom-0 bg-plot-work transition-[height] duration-100" style={{ height: `${Math.min(1, ratio) * 100}%` }} aria-hidden />
+                        {minutes && (hours || ratio !== 1) ? (
+                          <span className={cn("relative text-xs font-semibold text-surface", ratio >= 1 ? "mb-2.5" : "mb-0.5")}>
                             {hours ? formatNumber(minutes / 60) : label(ratio)}
                           </span>
                         ) : null}
@@ -221,21 +260,21 @@ export function DesktopGrid(p: GridProps) {
 
         {totals.absent > 0 ? (
           <div role="row" className="grid border-b border-border" style={columns}>
-            <div role="rowheader" className="flex items-center gap-2 py-1 pl-3">
+            <div role="rowheader" className="flex items-center gap-2 py-1.5 pl-3">
               <div className="min-w-0 flex-1">
                 <span className="block text-sm font-semibold">Absences</span>
-                <span className="block truncate text-xs text-muted-foreground">{[...new Set(days.flatMap((d) => d.leaves.map((l) => l.label)))].join(", ")}</span>
+                <span className="block truncate text-xs leading-5 text-muted-foreground">{[...new Set(days.flatMap((d) => d.leaves.map((l) => l.label)))].join(", ")}</span>
               </div>
               <Lock className="mr-2 size-4 text-muted-foreground" aria-label="Verrouillées, issues des congés validés" />
             </div>
-            {days.map((d) => {
+            {perDay((d) => {
               const ratio = d.leaveMinutes / dayMinutes;
               return (
-                <div key={d.date} role="gridcell" aria-label={ratio ? `Absence, ${formatDateLong(d.date)} : ${formatNumber(ratio)} jour` : undefined} className={cn("px-px py-1", off(d) && "hatch bg-hairline/50")}>
+                <div key={d.date} role="gridcell" aria-label={ratio ? `Absence, ${formatDateLong(d.date)} : ${formatNumber(ratio)} jour` : undefined} className={cn("px-px py-1.5", off(d) && REST)}>
                   {ratio ? (
-                    <span className="relative flex h-10 items-end justify-center overflow-hidden rounded-sm bg-surface shadow-ring">
-                      <span className="absolute inset-x-0 bottom-0 bg-sky" style={{ height: `${ratio * 100}%` }} aria-hidden />
-                      <span className={cn("relative text-xs font-semibold", ratio >= 1 ? "mb-3" : "mb-0.5")}>{label(ratio)}</span>
+                    <span className={BLOCK} title={d.leaves.map((l) => l.label).join(", ")}>
+                      <span className="absolute inset-x-0 bottom-0 bg-salmon" style={{ height: `${Math.min(1, ratio) * 100}%` }} aria-hidden />
+                      {ratio !== 1 ? <span className="relative mb-0.5 text-xs font-semibold">{label(ratio)}</span> : null}
                     </span>
                   ) : null}
                 </div>
@@ -245,20 +284,17 @@ export function DesktopGrid(p: GridProps) {
           </div>
         ) : null}
 
-        <div role="row" className="grid" style={columns}>
-          <div role="rowheader" className="py-3 pl-3 text-sm font-semibold">Total par jour</div>
-          {days.map((d, i) => {
-            const sum = (workedOn(entries, d.date) + d.leaveMinutes) / dayMinutes;
-            const missing = totals.missing.includes(d.date);
+        <div role="row" className="grid items-center" style={columns}>
+          <div role="rowheader" className="py-3 pl-3 text-sm font-semibold">Total par semaine</div>
+          {perWeek((week) => {
+            const sum = week.reduce((n, d) => n + workedOn(entries, d.date) + d.leaveMinutes, 0) / dayMinutes;
             return (
-              <Fragment key={d.date}>
-                <div role="gridcell" data-col={i} className={cn("py-3 text-center text-xs font-semibold", off(d) && "hatch bg-hairline/50", missing && "text-muted-foreground")}>
-                  {sum ? (hours ? formatNumber((sum * dayMinutes) / 60) : label(sum)) : missing ? <span aria-label="Manquant">·</span> : null}
-                </div>
-              </Fragment>
+              <div key={week[0]!.date} role="gridcell" aria-colspan={week.length} style={{ gridColumn: `span ${week.length}` }} className="text-center text-sm font-semibold whitespace-nowrap">
+                {sum ? amount(sum) : week.some((d) => d.expected > 0) ? <span className="font-normal text-muted-foreground" aria-label="Rien de saisi">–</span> : null}
+              </div>
             );
           })}
-          <div role="gridcell" className="self-center pr-2 text-right font-semibold">{formatNumber(totals.worked + totals.absent)}</div>
+          <div role="gridcell" className="pr-2 text-right font-semibold">{formatNumber(totals.worked + totals.absent)}</div>
         </div>
       </div>
     </div>
@@ -298,8 +334,8 @@ function HourCell({
         else onMove(e);
       }}
       className={cn(
-        "h-10 w-full rounded-sm text-center text-xs font-semibold",
-        disabled ? "bg-transparent" : minutes ? "bg-coal text-surface" : "bg-surface shadow-ring-strong",
+        "h-9 w-full rounded-sm text-center text-xs font-semibold",
+        disabled ? "bg-transparent" : minutes ? "bg-plot-work text-surface" : "bg-surface shadow-ring-strong",
       )}
     />
   );

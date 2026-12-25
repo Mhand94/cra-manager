@@ -2,7 +2,9 @@
 
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { changePasswordAction, disableTwoFactorAction, updatePhoneAction } from "@/server/actions";
+import { changePasswordAction, disableTwoFactorAction, signOutOthersAction, updatePhoneAction } from "@/server/actions";
+import type { Device } from "@/server/services/sessions";
+import { formatDateTime } from "@/domain/dates";
 import { PASSWORD_MIN } from "@/domain/password";
 import { TwoFactorSetup } from "./auth-forms";
 import { Button } from "./kit/core";
@@ -57,6 +59,43 @@ export function PasswordForm() {
       <FormError>{failure && !["current", "password"].includes(failure.field ?? "") ? failure.error : null}</FormError>
       <Button type="submit" className="justify-self-start" pending={pending}>Changer le mot de passe</Button>
     </form>
+  );
+}
+
+/** Les sessions ouvertes sur ce compte, celle-ci en tête, et de quoi fermer toutes les autres d'un geste. */
+export function Devices({ devices }: { devices: Device[] }) {
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  const others = devices.filter((d) => !d.current).length;
+  return (
+    <div className="grid gap-4">
+      <ul className="divide-y divide-border">
+        {devices.map((d) => (
+          <li key={d.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2.5">
+            <div className="min-w-0">
+              <p className="font-semibold">{d.label}</p>
+              <p className="text-sm text-muted-foreground">{d.current ? "Connecté depuis le " : "Dernière activité le "}{formatDateTime(d.current ? d.createdAt : d.lastActiveAt)}</p>
+            </div>
+            {d.current ? <span className="rounded-full bg-mint px-2.5 py-0.5 text-xs font-semibold text-ink">Cet appareil</span> : null}
+          </li>
+        ))}
+      </ul>
+      {others ? (
+        <>
+          <FormError>{error}</FormError>
+          <Button
+            className="justify-self-start" pending={pending}
+            onClick={() => start(async () => {
+              const r = await signOutOthersAction();
+              setError(r.ok ? null : r.error);
+              if (r.ok) toast.success(others > 1 ? "Les autres appareils sont déconnectés" : "L’autre appareil est déconnecté");
+            })}
+          >
+            {others > 1 ? `Déconnecter les ${others} autres appareils` : "Déconnecter l’autre appareil"}
+          </Button>
+        </>
+      ) : <p className="text-sm text-muted-foreground">Aucun autre appareil n’est connecté. Une session se ferme d’elle-même après 30 minutes sans activité.</p>}
+    </div>
   );
 }
 

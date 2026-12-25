@@ -171,7 +171,7 @@ export function MonthPicker({ month, title }: { month: ISOMonth; title: string }
               <li key={m}>
                 <Link
                   href={href(m)} scroll={false} onClick={() => setOpen(false)} aria-current={on ? "date" : undefined} aria-label={formatMonthTitle(m)}
-                  className={cn("flex h-10 items-center justify-center rounded-md text-sm font-medium first-letter:uppercase pointer-coarse:h-11", on ? "bg-brand text-surface" : "hover:bg-secondary")}
+                  className={cn("flex h-10 items-center justify-center rounded-md text-sm font-medium first-letter:uppercase pointer-coarse:h-11", on ? "bg-brand text-ink" : "hover:bg-secondary")}
                 >
                   {label}
                 </Link>

@@ -6,7 +6,7 @@ import { formatDays, formatNumber, formatRange } from "@/domain/dates";
 import { describeHalves } from "@/domain/leave";
 import { leaveAction } from "@/server/actions";
 import type { LeaveCheck, LeaveRow } from "@/server/services/leave";
-import { Initials, LeaveTag, Person } from "../kit/core";
+import { Face, LeaveTag, Person } from "../kit/core";
 import { ActionButton } from "../kit/dialog";
 import { LeaveButton, type LeaveFormProps } from "./dialog";
 
@@ -63,7 +63,7 @@ export function PendingLeaves({ items, ...shared }: Shared & { items: { leave: L
         <li key={l.id} className="card grid gap-4 p-4 sm:p-5">
           <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
             <div className="flex min-w-0 flex-1 basis-72 gap-3">
-              <Initials name={l.userName} size="lg" />
+              <Face name={l.userName} size="lg" />
               <div className="min-w-0">
                 <p className="font-semibold">{l.userName}</p>
                 <p>{l.typeLabel}, {formatDays(l.days)}</p>

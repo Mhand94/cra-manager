@@ -3,24 +3,56 @@
 import { Check, Copy } from "@/components/icons";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useId, useState, useTransition } from "react";
 import { toast } from "sonner";
 import {
-  confirmTwoFactorAction, createFirstAccountAction, requestResetAction, setPasswordAction, signInAction, startTwoFactorAction, verifyCodeAction,
+  confirmTwoFactorAction, createFirstAccountAction, requestResetAction, setPasswordAction, signInAction, startTwoFactorAction, verifyAccountAction, verifyCodeAction,
 } from "@/server/actions";
 import { PASSWORD_MIN } from "@/domain/password";
-import { Button, LinkButton } from "./kit/core";
+import { Checkbox as Tick } from "@/components/ui/checkbox";
+import { Button, LinkButton, Notice } from "./kit/core";
 import { Checkbox, FormError, Input, Password } from "./kit/form";
 
 type Failure = { error: string; field?: string } | null;
 const of = (f: Failure, field: string) => (f?.field === field ? f.error : null);
 
+/** Adresse mémorisée sur cet appareil, à la demande de la personne. Jamais le mot de passe, ni la session. */
+const REMEMBERED = "cra.email";
+const storage = { // Le stockage du navigateur peut être fermé (navigation privée, réglage d'entreprise) : on s'en passe alors.
+  read: () => { try { return localStorage.getItem(REMEMBERED); } catch { return null; } },
+  write: (email: string | null) => { try { if (email) localStorage.setItem(REMEMBERED, email); else localStorage.removeItem(REMEMBERED); } catch { /* sans stockage, rien à mémoriser */ } },
+};
+
+/**
+ * Adresse du compte qui vient d'être validé, passée à l'écran de connexion jusqu'à la première entrée :
+ * on se connecte avec l'adresse réellement enregistrée, même si elle a été saisie avec une faute.
+ * Elle n'est effacée qu'à la connexion : en développement, React affiche l'écran deux fois de suite.
+ */
+const VALIDATED = "cra.valide";
+const validated = {
+  read: () => { try { return sessionStorage.getItem(VALIDATED); } catch { return null; } },
+  clear: () => { try { sessionStorage.removeItem(VALIDATED); } catch { /* rien à effacer */ } },
+  leave: (email: string) => { try { sessionStorage.setItem(VALIDATED, email); } catch { /* sans stockage, l'adresse se saisit à la main */ } },
+};
+
 export function LoginForm() {
   const router = useRouter();
   const [step, setStep] = useState<"password" | "code" | "backup">("password");
   const [email, setEmail] = useState("");
+  const [remember, setRemember] = useState(false);
   const [failure, setFailure] = useState<Failure>(null);
   const [pending, start] = useTransition();
+  const tick = useId();
+
+  // Après l'affichage : le serveur ne connaît pas l'adresse mémorisée.
+  useEffect(() => {
+    const fresh = validated.read();
+    if (fresh) return setEmail(fresh);
+    const saved = storage.read();
+    if (!saved) return;
+    setEmail(saved);
+    setRemember(true);
+  }, []);
 
   const enter = () => {
     router.replace("/accueil");
@@ -30,7 +62,7 @@ export function LoginForm() {
   if (step === "password")
     return (
       <form
-        className="grid gap-4"
+        className="grid gap-(--auth-field)"
         action={(form) =>
           start(async () => {
             // Lu dans le champ, pas dans l'état : le navigateur a pu le remplir avant que la page soit active.
@@ -39,16 +71,27 @@ export function LoginForm() {
             const r = await signInAction({ email: typed, password: String(form.get("password")) });
             if (!r.ok) return setFailure(r);
             setFailure(null);
+            storage.write(remember ? typed.trim() : null);
+            validated.clear();
             if (r.data.needsCode) setStep("code");
             else enter();
           })
         }
       >
-        <Input label="Adresse e-mail" name="email" type="email" autoComplete="username" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} error={of(failure, "email")} />
-        <Password label="Mot de passe" name="password" autoComplete="current-password" required />
+        <Input label="Adresse e-mail" name="email" type="email" autoComplete="username" placeholder="ex. prenom.nom@entreprise.fr" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} error={of(failure, "email")} />
+        <Password label="Mot de passe" name="password" autoComplete="current-password" placeholder="Votre mot de passe" required />
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-[13px] leading-5">
+          <span className="flex items-center gap-2">
+            <Tick id={tick} checked={remember} onCheckedChange={(v) => setRemember(v === true)} className="size-4 border-ash data-checked:border-jade data-checked:bg-jade data-checked:text-surface [&_svg]:size-3" />
+            <label htmlFor={tick}>Mémoriser mon e-mail</label>
+          </span>
+          <Link href="/mot-de-passe-oublie" className="font-bold text-ink underline">Mot de passe oublié</Link>
+        </div>
         <FormError>{failure && !failure.field ? failure.error : null}</FormError>
-        <Button type="submit" variant="default" size="lg" pending={pending}>Se connecter</Button>
-        <Link href="/mot-de-passe-oublie" className="justify-self-center py-2 text-sm font-semibold text-coal underline">Mot de passe oublié</Link>
+        <Button type="submit" variant="default" size="lg" pending={pending} className="mt-[calc(var(--auth-block)-var(--auth-field))]">Se connecter</Button>
+        <p className="mt-[calc(var(--auth-block)-var(--auth-field))] text-center text-[13px] leading-5 text-pretty">
+          Pas de compte ? <strong className="font-bold">Votre administrateur vous invite par e-mail.</strong>
+        </p>
       </form>
     );
 
@@ -125,13 +168,25 @@ const passwordHint = (password: string) => {
   return missing > 0 ? `Encore ${missing} caractère${missing > 1 ? "s" : ""}.` : "Longueur suffisante.";
 };
 
-/** Première utilisation : le client crée lui-même son compte administrateur, puis entre directement. */
+/** Première utilisation : le client crée lui-même son compte administrateur, puis le valide depuis l'e-mail reçu. */
 export function FirstAccountForm() {
-  const router = useRouter();
   const [password, setPassword] = useState("");
+  const [sent, setSent] = useState<string | null>(null);
   const [failure, setFailure] = useState<Failure>(null);
   const [pending, start] = useTransition();
   const fields = ["firstName", "lastName", "email", "password"];
+  if (sent)
+    return (
+      <div className="grid gap-(--auth-block)">
+        <Notice tone="mint" title="Vérifiez votre boîte de réception">
+          Un e-mail vient de partir à <strong className="font-semibold break-all">{sent}</strong>. Ouvrez-le et cliquez sur « Valider mon compte » : le lien est valable 24 heures.
+        </Notice>
+        <p className="text-center text-[13px] leading-5 text-pretty">
+          Rien reçu, ou une erreur dans l’adresse ? Regardez dans les courriers indésirables, ou{" "}
+          <button type="button" className="font-bold text-ink underline" onClick={() => setSent(null)}>recommencez l’inscription</button>.
+        </p>
+      </div>
+    );
   return (
     <form
       className="grid gap-4"
@@ -139,15 +194,14 @@ export function FirstAccountForm() {
         e.preventDefault();
         const form = new FormData(e.currentTarget);
         const read = (name: string) => String(form.get(name));
-        const email = read("email");
+        const email = read("email").trim();
         const typed = read("password");
         setPassword(typed);
         start(async () => {
           const r = await createFirstAccountAction({ firstName: read("firstName"), lastName: read("lastName"), email, password: typed });
           if (!r.ok) return setFailure(r);
-          const login = await signInAction({ email, password: typed });
-          router.replace(login.ok ? "/accueil" : "/connexion");
-          router.refresh();
+          setFailure(null);
+          setSent(email);
         });
       }}
     >
@@ -163,6 +217,30 @@ export function FirstAccountForm() {
       />
       <FormError>{failure && !fields.includes(failure.field ?? "") ? failure.error : null}</FormError>
       <Button type="submit" variant="default" size="lg" pending={pending}>Créer mon compte</Button>
+    </form>
+  );
+}
+
+/** Le bouton de la page ouverte depuis l'e-mail de validation. Un geste, pas un simple affichage : un antivirus qui visite le lien ne valide rien. */
+export function VerifyAccountForm({ token }: { token: string }) {
+  const router = useRouter();
+  const [failure, setFailure] = useState<Failure>(null);
+  const [pending, start] = useTransition();
+  return (
+    <form
+      className="grid gap-4"
+      action={() =>
+        start(async () => {
+          const r = await verifyAccountAction({ token });
+          if (!r.ok) return setFailure(r);
+          validated.leave(r.data.email);
+          router.replace("/connexion?motif=valide");
+          router.refresh();
+        })
+      }
+    >
+      <FormError>{failure?.error}</FormError>
+      <Button type="submit" variant="default" size="lg" pending={pending}>Valider mon compte</Button>
     </form>
   );
 }

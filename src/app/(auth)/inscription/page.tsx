@@ -1,20 +1,29 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { APP_NAME } from "@/assets/logo";
 import { FirstAccountForm } from "@/components/auth-forms";
-import { isFirstRun } from "@/server/services/access";
+import { AuthHeading } from "@/components/auth-heading";
+import { Notice } from "@/components/kit/core";
+import { hasPendingFirstAccount, isFirstRun } from "@/server/services/access";
 
 export const metadata: Metadata = { title: "Créer votre compte" };
 
-/** Ouverte tant que l'application n'a aucun compte ; ensuite, on entre sur invitation. */
+/**
+ * Première utilisation : l'entreprise crée ici son compte administrateur, le valide depuis l'e-mail reçu,
+ * puis ajoute ses salariés depuis l'application. Ouverte tant qu'aucun compte n'est établi ;
+ * ensuite, on entre sur invitation de l'administrateur.
+ */
 export default async function FirstAccountPage() {
   await connection();
   if (!(await isFirstRun())) redirect("/connexion");
   return (
     <>
-      <h1 className="mb-3 text-2xl">Bienvenue sur {APP_NAME}</h1>
-      <p className="mb-6">Créez votre compte administrateur. Vous pourrez ensuite inviter vos salariés.</p>
+      <AuthHeading title="Créez votre compte">Ce premier compte est celui de l’administrateur. Vous ajouterez ensuite vos salariés.</AuthHeading>
+      {(await hasPendingFirstAccount()) ? (
+        <div className="mb-(--auth-field)">
+          <Notice title="Un compte attend sa validation">Ouvrez l’e-mail reçu et cliquez sur « Valider mon compte ». Rien reçu ? Recommencez ici : cette inscription remplacera la précédente.</Notice>
+        </div>
+      ) : null}
       <FirstAccountForm />
     </>
   );

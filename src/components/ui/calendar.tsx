@@ -93,7 +93,7 @@ function CalendarDayButton({ className, day, modifiers, children, ...props }: Re
       {...props}
     >
       {children}
-      {modifiers.today ? <span className={cn("absolute bottom-1.5 left-1/2 h-0.5 w-3.5 -translate-x-1/2 rounded-full", edge ? "bg-surface" : "bg-brand")} aria-hidden /> : null}
+      {modifiers.today ? <span className={cn("absolute bottom-1.5 left-1/2 h-0.5 w-3.5 -translate-x-1/2 rounded-full", edge ? "bg-brand" : "bg-brand-deep")} aria-hidden /> : null}
     </button>
   )
 }

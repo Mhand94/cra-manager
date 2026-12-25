@@ -6,7 +6,7 @@ import { LeaveTag } from "./kit/core";
 
 const CELLS = [
   { key: "free", className: "bg-coal", label: "Disponible" },
-  { key: "pending", className: "bg-orange", label: "En attente" },
+  { key: "pending", className: "bg-yellow", label: "En attente" },
   { key: "taken", className: "bg-hairline", label: "Pris ou planifié" },
 ] as const;
 

@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { Count } from "@/components/home/blocks";
-import { Balances, Delta, Kpi, Kpis, Leaf, Lines, Quiet, WAITING, type KpiTone } from "@/components/home/figures";
+import { Balances, Delta, Hero, Kpi, Kpis, Leaf, Lines, ON_NIGHT, Quiet, WAITING, type KpiTone } from "@/components/home/figures";
 import { Band, Panel } from "@/components/home/panel";
 import { HomeNav, MonthSwitch } from "@/components/home/nav";
-import { Beach, CalendarDays, ClipboardCheck, Clock, Luggage, TrendDown, TrendUp } from "@/components/icons";
+import { Beach, CalendarDays, Luggage, TrendDown, TrendUp } from "@/components/icons";
 import { Trend, type TrendPoint } from "@/components/home/trend";
 import { LeaveButton } from "@/components/leave/dialog";
-import { CraTag, Initials, LinkButton, Notice, PageHeader, Person, Section, TextLink } from "@/components/kit/core";
+import { CraTag, Face, LinkButton, Notice, PageHeader, Person, Section, TextLink } from "@/components/kit/core";
 import { HiddenHead, LinkRow, RowTitle, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/kit/table";
 import {
   addMonths, capitalize, dayOfMonth, diffDays, firstDay, formatDateLong, formatDays, formatMonthTitle, formatNumber, formatRange, isISODate, isISOMonth, lastDay, monthName, monthOf, MONTHS_SHORT, ofMonth, today,
@@ -23,11 +23,12 @@ import { actorOf, requireUser, type CurrentUser } from "@/server/session";
 export const metadata: Metadata = { title: "Accueil" };
 
 /**
- * Accueil « chiffres puis graphique » : quatre chiffres clés, puis le graphique des jours saisis (deux tiers)
- * à côté d'une liste courte (un tiers), puis un tableau. Douze colonnes quand la place le permet, une seule en dessous.
- * L'ancien tableau de bord est dans docs/archives/accueil-bento-2026-12-19.tsx.txt.
+ * Accueil en trois rangées : la carte d'avancement du mois (vert profond, une moitié) et deux tuiles de chiffres clés ;
+ * le graphique des jours saisis (deux tiers) à côté d'une liste courte (un tiers) ; puis un tableau.
+ * Douze colonnes quand la place le permet, une seule en dessous.
  */
 const PAGE = "grid grid-cols-1 gap-4 @5xl:grid-cols-12 @5xl:gap-5";
+const HALF = "@5xl:col-span-6";
 const WIDE = "@5xl:col-span-8";
 const SIDE = "flex flex-col @5xl:col-span-4";
 const FULL = "col-span-full flex flex-col";
@@ -89,22 +90,24 @@ async function AdminHome({ user, asked, span }: { user: CurrentUser; asked?: str
   const now = today();
   const thisMonth = monthOf(now);
   const month = isISOMonth(asked) && asked <= thisMonth ? asked : await collectedMonth();
-  const [company, sheets, pending, approved, previous, curve] = await Promise.all([
+  const [company, sheets, pending, approved, history, curve] = await Promise.all([
     getCompany(), listSheets({ month }), listLeaves({ status: ["pending"] }), listLeaves({ status: ["approved"], from: now }),
-    activity(actor, addMonths(month, -1), addMonths(month, -1)), activitySpan(actor, span.from, span.to),
+    activity(actor, addMonths(month, -5), month), activitySpan(actor, span.from, span.to),
   ]);
   const rows = [...sheets].sort((a, b) => RANK[a.status] - RANK[b.status] || a.userName.localeCompare(b.userName, "fr"));
   const submitted = rows.filter((r) => r.status === "submitted");
   const waiting = rows.filter((r) => r.status !== "submitted" && r.status !== "approved");
+  const done = rows.length - submitted.length - waiting.length;
   const due = dueText(month, company.craDeadlineDay);
   const list = (status?: string) => `/gestion/cra?mois=${month}${status ? `&statut=${status}` : ""}`;
-  const of = rows.length ? `sur ${rows.length}` : undefined;
   // Jours saisis : comparés au mois d'avant seulement quand le mois affiché est terminé.
   const worked = rows.reduce((n, r) => n + r.days, 0);
-  const before = previous[0]?.worked ?? 0;
+  const before = history.find((m) => m.month === addMonths(month, -1))?.worked ?? 0;
   const trend = month < thisMonth && before > 0 ? Math.round(((worked - before) / before) * 100) : null;
   const leaves = [...pending].sort((a, b) => a.startDate.localeCompare(b.startDate));
-  const first = leaves[0]?.startDate;
+  // Absents aujourd'hui : les absences validées déjà commencées (la lecture ne garde que celles qui ne sont pas finies).
+  const out = approved.filter((l) => l.startDate <= now);
+  const outNames = [...new Set(out.map((l) => l.userName))];
   // La carte latérale tient la hauteur du graphique : les absences déjà validées prennent la place que les demandes laissent.
   const coming = [...approved].sort((a, b) => a.startDate.localeCompare(b.startDate)).slice(0, Math.max(2, SHOWN + 1 - Math.min(leaves.length, SHOWN)));
 
@@ -112,46 +115,50 @@ async function AdminHome({ user, asked, span }: { user: CurrentUser; asked?: str
     <HomeNav>
       <PageHeader {...hello(user)}><MonthSwitch month={month} last={thisMonth} keep={span.custom ? `&du=${span.from}&au=${span.to}` : ""} /></PageHeader>
       <Grid>
-        <Kpis className={WAITING}>
+        <Hero
+          className={`${HALF} ${WAITING}`} title={`Avancement des CRA ${ofMonth(month)}`}
+          note={!rows.length || done === rows.length ? undefined : due.late ? due.text.replace("Attendu", "Attendus") : due.text}
+          badge={!rows.length ? undefined : done === rows.length ? "Terminé" : waiting.length && due.late ? "En retard" : undefined} tone={done === rows.length ? "done" : "late"}
+          value={<Count value={done} />} unit={!rows.length ? "CRA attendu pour l’instant" : `${done >= 2 ? "validés" : "validé"} sur ${rows.length}`}
+          parts={[
+            { key: "approved", label: "Validés", value: done, mark: "bg-brand", href: list("approved") },
+            { key: "submitted", label: "À valider", value: submitted.length, mark: "bg-yellow", href: list("submitted") },
+            { key: "waiting", label: "Non soumis", value: waiting.length, mark: "bg-surface/30", href: list("attente") },
+          ]}
+          action={submitted.length
+            ? <LinkButton href={list("submitted")} variant="default" className="max-sm:w-full">{submitted.length > 1 ? `Valider les ${submitted.length} CRA` : "Valider le CRA"}</LinkButton>
+            : waiting.length ? <LinkButton href={list("attente")} variant="ghost" className={`${ON_NIGHT} max-sm:w-full`}>Voir les CRA non soumis</LinkButton> : undefined}
+        />
+        <Kpis className={HALF}>
           <Kpi
-            icon={ClipboardCheck} href={list("submitted")} label="CRA à valider" value={<Count value={submitted.length} />} unit={of}
-            badge={submitted.length ? undefined : "À jour"} tone="done" faces={submitted.map((r) => r.userName)}
-            foot={submitted.length ? firstNames(submitted.map((r) => r.userName)) : "Rien à valider pour l’instant"}
-          />
-          <Kpi
-            icon={Clock} href={list("attente")} label="CRA non soumis" value={<Count value={waiting.length} />} unit={of}
-            badge={!rows.length ? undefined : !waiting.length ? "À jour" : due.late ? "En retard" : undefined} tone={waiting.length ? "late" : "done"} faces={waiting.map((r) => r.userName)}
-            foot={!rows.length ? "Aucun salarié pour l’instant" : !waiting.length ? "Tout le monde a envoyé son CRA" : due.late ? due.text.replace("Attendu", "Attendus") : due.text}
-          />
-          <Kpi
-            icon={Beach} href="/gestion/conges" label="Congés à traiter" value={<Count value={pending.length} />} unit={pending.length > 1 ? "demandes" : "demande"}
-            badge={pending.length ? undefined : "À jour"} tone="done" faces={[...new Set(pending.map((l) => l.userName))]}
-            foot={!first ? "Aucune demande en attente" : first <= now ? "La première est déjà commencée" : `La première commence le ${shortDay(first)}`}
-          />
-          <Kpi
-            icon={CalendarDays} href={list()} label="Jours saisis" value={<Count value={worked} />} unit={trend ? undefined : worked >= 2 ? "jours" : "jour"}
+            className={WAITING} icon={CalendarDays} href={list()} label={`Saisis en ${monthName(month)}`} value={<Count value={worked} />} unit={worked >= 2 ? "jours" : "jour"}
             badge={trend === null && month === thisMonth ? "En cours" : undefined}
             aside={trend ? <Delta icon={trend > 0 ? TrendUp : TrendDown}>{formatNumber(Math.abs(trend))} %</Delta> : undefined}
+            spark={history.length > 1 ? history.map((m) => ({ key: m.month, value: m.worked, on: m.month === month })) : undefined}
             foot={trend === null ? (month === thisMonth ? "Le mois n’est pas terminé" : "Pas de mois précédent à comparer")
               : trend === 0 ? `Autant qu’en ${monthName(addMonths(month, -1))}`
               : `${capitalize(formatDays(before))} en ${monthName(addMonths(month, -1))}`}
           />
+          <Kpi
+            icon={Luggage} href="/calendrier" label="Absents aujourd’hui" value={<Count value={outNames.length} />} unit={outNames.length > 1 ? "personnes" : "personne"} faces={outNames}
+            foot={!out.length ? "Toute l’équipe est présente" : outNames.length === 1 ? `${firstNames(outNames)}, jusqu’au ${shortDay(out.reduce((d, l) => (l.endDate > d ? l.endDate : d), out[0]!.endDate))}` : firstNames(outNames)}
+          />
         </Kpis>
         <Trend className={WIDE} title="Jours saisis" points={trendPoints(curve.step, curve.points)} unit={UNITS[curve.step]} from={span.from} to={span.to} today={now} custom={span.custom} />
         <Panel
-          icon={Beach} className={SIDE} title="Congés à traiter" count={pending.length}
+          className={SIDE} title="Congés à traiter" count={pending.length}
           action={pending.length ? <LinkButton href="/gestion/conges" size="sm">{pending.length > SHOWN ? `Traiter les ${pending.length}` : "Traiter"}</LinkButton> : undefined}
         >
           {leaves.length ? (
             <Lines label="Demandes de congé en attente" items={leaves.slice(0, SHOWN).map((l) => ({
-              key: l.id, href: "/gestion/conges", lead: <Initials name={l.userName} />, title: l.userName, detail: `${l.typeLabel}, ${formatDays(l.days)}`,
+              key: l.id, href: "/gestion/conges", lead: <Face name={l.userName} />, title: l.userName, detail: `${l.typeLabel}, ${formatDays(l.days)}`,
               end: capitalize(shortRange(l.startDate, l.endDate)), note: soon(now, l.startDate, l.endDate),
             }))} />
           ) : <Quiet>Aucune demande en attente.</Quiet>}
           {coming.length ? (
             <Band title="Absences à venir">
               <Lines label="Absences validées à venir" items={coming.map((l) => ({
-                key: l.id, href: "/calendrier", lead: <Initials name={l.userName} />, title: l.userName, detail: `${l.typeLabel}, ${formatDays(l.days)}`,
+                key: l.id, href: "/calendrier", lead: <Face name={l.userName} />, title: l.userName, detail: `${l.typeLabel}, ${formatDays(l.days)}`,
                 end: capitalize(shortRange(l.startDate, l.endDate)), note: soon(now, l.startDate, l.endDate),
               }))} />
             </Band>
@@ -181,7 +188,7 @@ async function AdminHome({ user, asked, span }: { user: CurrentUser; asked?: str
                     <TableCell className="max-w-56 truncate text-muted-foreground max-md:hidden">{r.clients.length ? `${r.clients[0]}${r.clients.length > 1 ? ` et ${r.clients.length - 1} autre${r.clients.length > 2 ? "s" : ""}` : ""}` : "Aucun"}</TableCell>
                     <TableCell className="tabular text-right whitespace-nowrap max-sm:hidden">{formatNumber(r.days)}</TableCell>
                     <TableCell className="max-sm:hidden"><CraTag status={r.status} /></TableCell>
-                    <TableCell className="text-right text-sm font-medium whitespace-nowrap text-brand-deep max-sm:hidden">{r.status === "submitted" ? "Valider" : "Ouvrir"}</TableCell>
+                    <TableCell className="text-right text-sm font-medium whitespace-nowrap text-link max-sm:hidden">{r.status === "submitted" ? "Valider" : "Ouvrir"}</TableCell>
                   </LinkRow>
                 ))}
               </TableBody>
@@ -222,21 +229,10 @@ async function EmployeeHome({ user, span }: { user: CurrentUser; span: Span }) {
   const wait = next ? diffDays(now, next.startDate) : 0;
   const tracked = balances.filter((b) => b.remaining !== null);
   const state = sheet ? OWN_STATE[sheet.status] : undefined;
-  // Quatre cartes au plus : le mois (deux cartes), puis les soldes, la dernière place allant à la prochaine absence s'il y en a une.
+  // À côté de la carte du mois, deux tuiles ; sans elle, quatre : les soldes, la dernière place allant à la prochaine absence s'il y en a une.
   const room = (sheet ? 2 : 4) - (next ? 1 : 0);
 
   const kpis = [
-    ...(sheet && totals && month && due ? [
-      <Kpi
-        key="saisis" icon={CalendarDays} href={`/cra/${month}`} label={`Saisis en ${monthName(month)}`} value={<Count value={totals.covered} />} unit={`sur ${formatNumber(totals.expected)}`}
-        badge={sheet.id ? state?.[0] : "À commencer"} tone={sheet.id ? state?.[1] : "plain"} meter={{ value: totals.covered, max: totals.expected }} foot={open ? due.text : sheet.status === "approved" ? "Votre mois est validé" : "Votre mois attend sa validation"}
-      />,
-      <Kpi
-        key="reste" icon={Clock} href={`/cra/${month}`} label="Reste à remplir" value={<Count value={left} />} unit={left >= 2 ? "jours" : "jour"}
-        badge={!open || !left ? "Complet" : due.late ? "En retard" : undefined} tone={!open || !left ? "done" : "late"}
-        foot={open && totals.missing[0] ? `Prochaine journée : ${formatDateLong(totals.missing[0])}` : open ? "Il reste à relire et signer" : "Rien à remplir"}
-      />,
-    ] : []),
     ...tracked.slice(0, room).map((b) => <BalanceKpi key={b.typeId} b={b} />),
     ...(next ? [
       <Kpi
@@ -248,16 +244,28 @@ async function EmployeeHome({ user, span }: { user: CurrentUser; span: Span }) {
 
   return (
     <>
-      <PageHeader {...hello(user)}>
-        {sheet && month ? <LinkButton href={`/cra/${month}`} variant={open ? "default" : "outline"} className="max-sm:w-full">{cta}</LinkButton> : null}
-      </PageHeader>
+      <PageHeader {...hello(user)} />
       <Grid>
         {sheet?.status === "rejected" && sheet.rejectReason ? (
           <div className="col-span-full"><Notice tone="rose" title={`Votre CRA ${ofMonth(sheet.month)} est à corriger`}>{sheet.rejectReason}</Notice></div>
         ) : null}
-        {kpis.length ? <Kpis>{kpis}</Kpis> : null}
+        {sheet && totals && month && due ? (
+          <Hero
+            className={kpis.length ? HALF : "col-span-full"} title={`Mon CRA ${ofMonth(month)}`}
+            note={open ? due.text : sheet.status === "approved" ? "Votre mois est validé" : "Votre mois attend sa validation"}
+            badge={sheet.id ? state?.[0] : "À commencer"} tone={sheet.id ? state?.[1] : "plain"}
+            value={<Count value={totals.covered} />} unit={`${totals.covered >= 2 ? "jours saisis" : "jour saisi"} sur ${formatNumber(totals.expected)}`}
+            parts={[
+              { key: "worked", label: "Travaillé", value: totals.worked, mark: "bg-brand" },
+              { key: "absent", label: "Absences", value: totals.absent, mark: "bg-salmon" },
+              { key: "left", label: "Reste à saisir", value: left, mark: "bg-surface/30" },
+            ]}
+            action={<LinkButton href={`/cra/${month}`} variant={open ? "default" : "ghost"} className={open ? "max-sm:w-full" : `${ON_NIGHT} max-sm:w-full`}>{cta}</LinkButton>}
+          />
+        ) : null}
+        {kpis.length ? <Kpis className={sheet ? HALF : "col-span-full"} wide={!sheet}>{kpis}</Kpis> : null}
         {curve ? <Trend className={WIDE} title="Mes jours saisis" points={trendPoints(curve.step, curve.points)} unit={UNITS[curve.step]} from={span.from} to={span.to} today={now} custom={span.custom} /> : null}
-        <Panel icon={Luggage} className={curve ? SIDE : FULL} title="Mes prochaines absences" action={<LeaveButton types={types} holidays={holidays} today={now} userId={user.id} variant="outline" size="sm" />}>
+        <Panel className={curve ? SIDE : FULL} title="Mes prochaines absences" action={<LeaveButton types={types} holidays={holidays} today={now} userId={user.id} variant="outline" size="sm" />}>
           {upcoming.length ? (
             <Lines label="Mes prochaines absences" items={upcoming.slice(0, SHOWN).map((l) => ({
               key: l.id, href: "/conges", lead: <Leaf top={MONTHS_SHORT[Number(l.startDate.slice(5, 7)) - 1]!} main={dayOfMonth(l.startDate)} />,

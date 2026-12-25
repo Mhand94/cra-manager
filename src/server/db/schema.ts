@@ -98,7 +98,8 @@ export const twoFactor = pgTable("two_factor", {
 export const accessToken = pgTable("access_token", {
   tokenHash: text("token_hash").primaryKey(),
   userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
-  kind: text("kind", { enum: ["invite", "reset"] }).notNull(),
+  /** `verify` : validation par e-mail du compte créé à la première utilisation. */
+  kind: text("kind", { enum: ["invite", "reset", "verify"] }).notNull(),
   expiresAt: ts("expires_at").notNull(),
   usedAt: ts("used_at"),
   createdAt: createdAt(),

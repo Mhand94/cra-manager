@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { NewPasswordForm } from "@/components/auth-forms";
+import { AuthHeading } from "@/components/auth-heading";
 import { LinkButton } from "@/components/kit/core";
 import { readToken } from "@/server/services/access";
 
@@ -10,16 +11,16 @@ export default async function PasswordPage({ params }: PageProps<"/mot-de-passe/
   const access = await readToken(token);
   if (!access)
     return (
-      <div className="grid gap-4">
-        <h1 className="text-2xl">Ce lien n’est plus valable</h1>
-        <p>Il a expiré ou a déjà servi. Demandez un nouveau lien, ou une nouvelle invitation à votre administrateur.</p>
-        <LinkButton href="/mot-de-passe-oublie" variant="default">Recevoir un nouveau lien</LinkButton>
+      <div className="grid">
+        <AuthHeading title="Ce lien n’est plus valable">Il a expiré ou a déjà servi. Demandez un nouveau lien, ou une nouvelle invitation à votre administrateur.</AuthHeading>
+        <LinkButton href="/mot-de-passe-oublie" variant="default" size="lg">Recevoir un nouveau lien</LinkButton>
       </div>
     );
   return (
     <>
-      <h1 className="mb-3 text-2xl">{access.kind === "invite" ? `Bienvenue ${access.firstName}` : "Nouveau mot de passe"}</h1>
-      <p className="mb-6">Vous vous connecterez avec <strong>{access.email}</strong>.</p>
+      <AuthHeading title={access.kind === "invite" ? `Bienvenue ${access.firstName}` : "Nouveau mot de passe"}>
+        Vous vous connecterez avec <strong className="font-semibold text-ink">{access.email}</strong>.
+      </AuthHeading>
       <NewPasswordForm token={token} email={access.email} />
     </>
   );

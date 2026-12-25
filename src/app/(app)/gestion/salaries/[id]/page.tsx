@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { EmployeeActions, EmployeeForm } from "@/components/admin-forms";
 import { Balances } from "@/components/cards";
-import { Initials, LinkButton, Notice, PageHeader, Section } from "@/components/kit/core";
+import { Face, LinkButton, Notice, PageHeader, Section } from "@/components/kit/core";
 import { formatDate, today } from "@/domain/dates";
 import { erasableFrom, getEmployee } from "@/server/services/employees";
 import { getBalances } from "@/server/services/leave";
@@ -21,7 +21,7 @@ export default async function EmployeePage({ params }: PageProps<"/gestion/salar
   const erasable = until !== null && until <= today();
   return (
     <>
-      <PageHeader title={<span className="flex items-center gap-4"><Initials name={employee.name} size="lg" />{employee.name}</span>} back={{ href: "/gestion/salaries", label: "Salariés" }}>
+      <PageHeader title={<span className="flex items-center gap-4"><Face name={employee.name} size="lg" />{employee.name}</span>} back={{ href: "/gestion/salaries", label: "Salariés" }}>
         {employee.isStaff ? <><LinkButton href={`/gestion/cra?mois=tous&salarie=${id}`}>Ses CRA</LinkButton><LinkButton href={`/gestion/conges?salarie=${id}`}>Ses congés</LinkButton></> : null}
       </PageHeader>
       <div className="mb-4 empty:hidden">

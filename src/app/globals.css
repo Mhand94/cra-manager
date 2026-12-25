@@ -1,0 +1,233 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/* Thème clair seulement : les variantes sombres de shadcn/ui ne s'activent jamais. */
+@custom-variant dark (&:is(.dark *));
+
+/* Variables attendues par shadcn/ui, réglées sur la palette de DESIGN.md (analyse du design de Notion). */
+:root {
+  --radius: 8px;
+  --background: #ffffff;
+  --foreground: #0d0d0d;
+  --card: #ffffff;
+  --card-foreground: #0d0d0d;
+  --popover: #ffffff;
+  --popover-foreground: #0d0d0d;
+  --primary: #0075de;
+  --primary-foreground: #ffffff;
+  --secondary: #f6f5f4;
+  --secondary-foreground: #0d0d0d;
+  --muted: #f6f5f4;
+  --muted-foreground: #615d59;
+  --accent: #f6f5f4;
+  --accent-foreground: #0d0d0d;
+  --destructive: #b3261e;
+  --border: #e6e6e6;
+  --input: #dddddd;
+  --ring: #0075de;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #31302e;
+  --sidebar-primary: #0075de;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #f6f5f4;
+  --sidebar-accent-foreground: #0d0d0d;
+  --sidebar-border: #e6e6e6;
+  --sidebar-ring: #0075de;
+}
+
+@theme inline {
+  --color-*: initial;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
+
+/* Palette de DESIGN.md. Aucune couleur ne doit être écrite ailleurs. Entre parenthèses, le nom du jeton dans l'analyse de Notion. */
+@theme {
+  /* Cartes, champs, barres (surface). */
+  --color-surface: #ffffff;
+  /* Fond de page : le papier chaud (canvas-soft). Aussi l'encart posé dans une carte. */
+  --color-canvas: #f6f5f4;
+  /* Filets et pistes vides (hairline) ; bord des champs. */
+  --color-hairline: #e6e6e6;
+  --color-line: #dddddd;
+  /* Texte : encre (ink à 95 %), charbon chaud (ink-secondary), pierre (ink-muted), cendre (ink-faint, jamais pour un texte à lire). */
+  --color-ink: #0d0d0d;
+  --color-coal: #31302e;
+  --color-stone: #615d59;
+  --color-ash: #a39e98;
+  /* Le seul accent : action principale, lien, repère actif, focus (primary, primary-active). */
+  --color-brand: #0075de;
+  --color-brand-deep: #005bab;
+  /* Fond bleu très pâle : ligne active du menu, colonne du jour. Dérivé de primary. */
+  --color-wash: #eaf3fc;
+  /* Bande de nuit, une seule fois : l'écran de connexion (secondary). */
+  --color-indigo: #213183;
+  /* Palette d'autocollants : repères de données et pastilles, jamais un bouton ni un aplat de structure. */
+  --color-sky: #62aef0;
+  --color-purple: #d6b6f6;
+  --color-pink: #ff64c8;
+  --color-orange: #dd5b00;
+  --color-orange-deep: #793400;
+  --color-teal: #2a9d99;
+  --color-green: #1aae39;
+  --color-brown: #523410;
+  /* Teintes d'état, dérivées à 12 % des autocollants : en attente (orange), validé (vert). */
+  --color-cream: #fbebe0;
+  --color-mint: #e4f5e7;
+  /* Seule couleur hors palette : l'erreur et le refus, que Notion ne définit pas. */
+  --color-rose: #fdecea;
+  --color-danger: #b3261e;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+
+  /* Une seule famille : Inter, à la place de NotionInter. */
+  --font-display: var(--font-inter), system-ui, sans-serif;
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-lg: 20px;
+  --text-lg--line-height: 28px;
+  --text-xl: 22px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 26px;
+  --text-2xl--line-height: 32px;
+  --text-3xl: 40px;
+  --text-3xl--line-height: 44px;
+  --text-4xl: 54px;
+  --text-4xl--line-height: 56px;
+  --text-5xl: 64px;
+  --text-5xl--line-height: 64px;
+
+  --radius-*: initial;
+  --radius-xs: 4px;
+  --radius-sm: 5px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-2xl: 16px;
+  --radius-4xl: 9999px;
+  --radius-full: 9999px;
+
+  --shadow-*: initial;
+  --shadow-ring: inset 0 0 0 1px var(--color-hairline);
+  --shadow-ring-strong: inset 0 0 0 1px var(--color-line);
+  /* Niveau 1 : à peine décollé du papier. Niveau 2 : menus, fenêtres, messages. */
+  --shadow-sm: 0 0.175px 1.041px rgb(0 0 0 / 0.01), 0 0.8px 2.925px rgb(0 0 0 / 0.02), 0 2.025px 7.847px rgb(0 0 0 / 0.027), 0 4px 18px rgb(0 0 0 / 0.04);
+  --shadow-md: 0 0 0 1px var(--color-hairline), 0 0.8px 2.925px rgb(0 0 0 / 0.02), 0 2.025px 7.847px rgb(0 0 0 / 0.027), 0 4px 18px rgb(0 0 0 / 0.04);
+  --shadow-lg: 0 0 0 1px var(--color-hairline), 0 1px 3px rgb(0 0 0 / 0.01), 0 3px 7px rgb(0 0 0 / 0.02), 0 7px 15px rgb(0 0 0 / 0.02), 0 14px 28px rgb(0 0 0 / 0.04), 0 23px 52px rgb(0 0 0 / 0.05);
+}
+
+@layer base {
+  html {
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    -webkit-text-size-adjust: 100%;
+    scrollbar-gutter: stable;
+  }
+  body {
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 24px;
+    font-feature-settings: "lnum", "locl";
+    min-height: 100dvh;
+  }
+  *, ::before, ::after { border-color: var(--border); }
+  /* Titres : gras et serrés, d'autant plus serrés qu'ils sont grands. */
+  h1, h2, h3 {
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    text-wrap: balance;
+  }
+  h2, h3 { font-weight: 600; letter-spacing: -0.01em; }
+  button:not(:disabled), [role="button"], label[for], summary, select { cursor: pointer; }
+  :focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+  input[type="number"] { appearance: textfield; }
+  input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { appearance: none; margin: 0; }
+  ::selection { background: color-mix(in srgb, var(--color-brand) 22%, transparent); }
+  a { text-underline-offset: 3px; }
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Carte : blanche sur le papier, un filet, pas d'ombre. */
+@utility card {
+  background: var(--color-surface);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-ring);
+}
+
+/* Chiffre ou nom mis en avant : le gras serré des titres. */
+@utility figure {
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+
+/* Mouvement d'arrivée : une case se remplit par le bas, un nombre se déroule. Le contenu final est déjà dans la page. */
+@property --count { syntax: "<integer>"; inherits: false; initial-value: 0; }
+@keyframes fill-up { from { transform: scaleY(0); } }
+@keyframes count { from { --count: 0; } }
+@utility fill-up {
+  transform-origin: bottom;
+  animation: fill-up 0.6s cubic-bezier(0.22, 0.8, 0.2, 1) backwards;
+}
+@utility count {
+  counter-reset: count var(--count);
+  animation: count 0.4s cubic-bezier(0.23, 1, 0.32, 1) backwards;
+  &::before { content: counter(count); }
+}
+
+/* Connexion : le soleil paraît dans l'angle, puis ses rayons s'allument jour après jour. */
+@keyframes ray { from { opacity: 0; transform: scale(0.86); } }
+@utility ray {
+  transform-origin: 100% 100%;
+  animation: ray 0.7s cubic-bezier(0.22, 0.8, 0.2, 1) backwards;
+}
+
+/* Jour non travaillé : hachure discrète, lisible sans la couleur. */
+@utility hatch {
+  background-image: repeating-linear-gradient(135deg, transparent 0 4px, rgb(0 0 0 / 0.07) 4px 5px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+}
